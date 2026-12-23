@@ -1,6 +1,13 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The Admin tab replaced the separate /admin area. Emails still link to it.
+  async redirects() {
+    return [
+      { source: '/admin', destination: '/dashboard?tab=admin&adminTab=overview', permanent: false },
+      { source: '/admin/:tab(users|requests|system)', destination: '/dashboard?tab=admin&adminTab=:tab', permanent: false },
+    ]
+  },
   async headers() {
     return [
       {

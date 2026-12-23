@@ -19,7 +19,7 @@ function ErrorContent() {
   const isAccessDenied = error === "AccessDenied";
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center px-4 py-12">
+    <main className="min-h-dvh bg-[var(--bg)] flex items-center justify-center px-4 py-12">
       {/* Subtle background glow — red tint for error */}
       <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full bg-red-600/5 blur-[120px]" />
@@ -29,7 +29,7 @@ function ErrorContent() {
         {/* Back link */}
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-sm text-[var(--text-2)] hover:text-[var(--text)] transition-colors mb-8 group"
+          className="inline-flex items-center gap-1.5 text-sm text-[var(--text-2)] hover:text-[var(--text)] transition-colors min-h-11 mb-4 group"
         >
           <svg className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform duration-150" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -56,21 +56,21 @@ function ErrorContent() {
         <div className="flex flex-col gap-3">
           <Link
             href="/login"
-            className="w-full px-4 py-2.5 bg-[var(--green)] hover:bg-green-400 text-black rounded-lg font-semibold text-sm transition-all duration-150 text-center"
+            className="w-full min-h-12 px-4 py-2.5 inline-flex items-center justify-center bg-[var(--green)] hover:bg-green-400 text-black rounded-full font-semibold text-sm transition-all duration-150 text-center"
           >
             Try again
           </Link>
           {isAccessDenied && (
             <Link
               href="/register"
-              className="w-full px-4 py-2.5 border border-[var(--border)] hover:border-[var(--text-3)] text-[var(--text-2)] hover:text-[var(--text)] rounded-lg font-semibold text-sm transition-all duration-150 text-center"
+              className="w-full min-h-12 px-4 py-2.5 inline-flex items-center justify-center border border-[var(--border)] hover:border-[var(--text-3)] text-[var(--text-2)] hover:text-[var(--text)] rounded-full font-semibold text-sm transition-all duration-150 text-center"
             >
               Request access
             </Link>
           )}
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 

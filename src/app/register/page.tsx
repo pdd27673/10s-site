@@ -50,7 +50,7 @@ export default function RegisterPage() {
 
   if (submitted) {
     return (
-      <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center px-4 py-12">
+      <main className="min-h-dvh bg-[var(--bg)] flex items-center justify-center px-4 py-12">
         <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden">
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full bg-green-600/5 blur-[120px]" />
         </div>
@@ -59,7 +59,7 @@ export default function RegisterPage() {
           {/* Back link */}
           <button
             onClick={() => router.push("/")}
-            className="inline-flex items-center gap-1.5 text-sm text-[var(--text-2)] hover:text-[var(--text)] transition-colors mb-8 group cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-sm text-[var(--text-2)] hover:text-[var(--text)] transition-colors min-h-11 mb-4 group cursor-pointer"
           >
             <svg className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform duration-150" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -86,24 +86,24 @@ export default function RegisterPage() {
           <div className="flex flex-col gap-3">
             <Link
               href="/"
-              className="w-full px-4 py-2.5 bg-[var(--green)] hover:bg-green-400 text-black rounded-lg font-semibold text-sm transition-all duration-150 text-center"
+              className="w-full min-h-12 px-4 py-2.5 inline-flex items-center justify-center bg-[var(--green)] hover:bg-green-400 text-black rounded-full font-semibold text-sm transition-all duration-150 text-center"
             >
               Back to homepage
             </Link>
             <Link
               href="/login"
-              className="w-full px-4 py-2.5 border border-[var(--border)] hover:border-[var(--text-3)] text-[var(--text-2)] hover:text-[var(--text)] rounded-lg font-semibold text-sm transition-all duration-150 text-center"
+              className="w-full min-h-12 px-4 py-2.5 inline-flex items-center justify-center border border-[var(--border)] hover:border-[var(--text-3)] text-[var(--text-2)] hover:text-[var(--text)] rounded-full font-semibold text-sm transition-all duration-150 text-center"
             >
               Sign in
             </Link>
           </div>
         </div>
-      </div>
+      </main>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center px-4 py-12">
+    <main className="min-h-dvh bg-[var(--bg)] flex items-center justify-center px-4 py-12">
       <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full bg-green-600/5 blur-[120px]" />
       </div>
@@ -112,7 +112,7 @@ export default function RegisterPage() {
         {/* Back link */}
         <button
           onClick={() => router.push("/")}
-          className="inline-flex items-center gap-1.5 text-sm text-[var(--text-2)] hover:text-[var(--text)] transition-colors mb-8 group cursor-pointer"
+          className="inline-flex items-center gap-1.5 text-sm text-[var(--text-2)] hover:text-[var(--text)] transition-colors min-h-11 mb-4 group cursor-pointer"
         >
           <svg className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform duration-150" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -121,7 +121,7 @@ export default function RegisterPage() {
         </button>
 
         {/* Card */}
-        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-8">
+        <div className="bg-[var(--surface)] rounded-2xl p-6 sm:p-8">
           <h1 className="font-[family-name:var(--font-bricolage)] text-2xl font-bold text-[var(--text)] mb-1">
             Request access
           </h1>
@@ -194,7 +194,7 @@ export default function RegisterPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full px-4 py-2.5 bg-[var(--green)] hover:bg-green-400 text-black rounded-lg font-semibold text-sm transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-[0_0_16px_rgba(34,197,94,0.15)] mt-1"
+              className="w-full min-h-12 px-4 py-2.5 inline-flex items-center justify-center bg-[var(--green)] hover:bg-green-400 text-black rounded-full font-semibold text-sm transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-[0_0_16px_rgba(34,197,94,0.15)] mt-1"
             >
               {loading ? (
                 <span className="flex items-center justify-center gap-2">
@@ -208,13 +208,13 @@ export default function RegisterPage() {
           </form>
         </div>
 
-        <p className="text-center text-xs text-[var(--text-3)] mt-4">
+        <p className="text-center text-sm text-[var(--text-2)] mt-2">
           Already approved?{" "}
-          <Link href="/login" className="text-[var(--text-2)] hover:text-[var(--text)] transition-colors">
+          <Link href="/login" className="inline-flex items-center min-h-11 px-1 text-[var(--text)] underline underline-offset-4 hover:text-[var(--green)] transition-colors">
             Sign in
           </Link>
         </p>
       </div>
-    </div>
+    </main>
   );
 }

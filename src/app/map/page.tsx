@@ -52,7 +52,7 @@ export default function MapPage() {
     <div className="flex flex-col h-dvh">
       <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/90 backdrop-blur-md">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
-          <Link href="/" className="flex items-center gap-2 shrink-0 group">
+          <Link href="/" className="flex items-center gap-2 min-h-11 shrink-0 group">
             <BrandMark className="w-7 h-7 group-hover:opacity-90 transition-opacity" />
             <span className="font-[family-name:var(--font-bricolage)] font-bold text-sm tracking-tight text-[var(--text)]">
               TFT
@@ -64,7 +64,7 @@ export default function MapPage() {
             </span>
             <Link
               href="/dashboard"
-              className="px-3 py-1.5 border border-[var(--border)] text-[var(--text-2)] rounded-lg text-sm hover:text-[var(--text)] transition-colors"
+              className="inline-flex items-center min-h-10 px-4 py-1.5 bg-[var(--surface-3)] text-[var(--text)] rounded-full text-sm font-medium hover:bg-[var(--border)] transition-colors"
             >
               Dashboard
             </Link>
@@ -72,7 +72,8 @@ export default function MapPage() {
         </div>
       </header>
 
-      <main className="flex-1 relative">
+      <main className="flex-1 relative isolate">
+        <h1 className="sr-only">Venue map</h1>
         {status === "error" ? (
           <div className="h-full grid place-items-center text-sm text-[var(--text-3)]">
             Couldn&apos;t load venues. Try again later.
