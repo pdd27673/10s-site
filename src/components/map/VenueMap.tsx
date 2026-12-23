@@ -1,6 +1,7 @@
 "use client";
 
-import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
+import { useEffect } from "react";
+import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
@@ -15,8 +16,7 @@ export type MapVenue = {
   bookingUrl?: string | null;
 };
 
-// Greater London-ish default centre + zoom, used when we can't fit to markers
-// (e.g. zero venues have coordinates yet).
+// Central London, shown until the venues have loaded.
 const LONDON: [number, number] = [51.5074, -0.1278];
 
 // A self-contained SVG pin as a Leaflet divIcon. Avoids Leaflet's default
@@ -38,6 +38,23 @@ function pinIcon(color: string): L.DivIcon {
 const COURTSIDE_PIN = pinIcon("#16a34a"); // green
 const CLUBSPARK_PIN = pinIcon("#2563eb"); // blue
 
+/** Zooms to show every venue. MapContainer only reads its centre once, on mount,
+ * and the venues load after that. */
+function FitVenues({ venues }: { venues: MapVenue[] }) {
+  const map = useMap();
+  useEffect(() => {
+    if (venues.length === 0) return;
+    // Extra room at the top: a pin stands 34px above its position.
+    map.fitBounds(venues.map((v): [number, number] => [v.lat, v.lng]), {
+      paddingTopLeft: [32, 56],
+      paddingBottomRight: [32, 32],
+      maxZoom: 14,
+      animate: false,
+    });
+  }, [map, venues]);
+  return null;
+}
+
 /**
  * Leaflet + OpenStreetMap venue map. Renders one marker per venue that has
  * coordinates, with a popup for name/address/booking. Client-only — the page
@@ -48,20 +65,13 @@ export default function VenueMap({ venues }: { venues: MapVenue[] }) {
     (v) => typeof v.lat === "number" && typeof v.lng === "number" && !Number.isNaN(v.lat) && !Number.isNaN(v.lng)
   );
 
-  // Centre on the mean of known venue coordinates, else London.
-  const center: [number, number] = withCoords.length
-    ? [
-        withCoords.reduce((s, v) => s + v.lat, 0) / withCoords.length,
-        withCoords.reduce((s, v) => s + v.lng, 0) / withCoords.length,
-      ]
-    : LONDON;
-
   return (
-    <MapContainer center={center} zoom={12} scrollWheelZoom style={{ height: "100%", width: "100%" }}>
+    <MapContainer center={LONDON} zoom={12} scrollWheelZoom style={{ height: "100%", width: "100%" }}>
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
+      <FitVenues venues={venues} />
       {withCoords.map((v) => (
         <Marker key={v.slug} position={[v.lat, v.lng]} icon={v.type === "clubspark" ? CLUBSPARK_PIN : COURTSIDE_PIN}>
           <Popup>
