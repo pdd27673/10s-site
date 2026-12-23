@@ -177,6 +177,18 @@ function formatDate(dateStr: string): string {
 // localStorage utility helpers for dashboard preferences
 const STORAGE_KEY = "dashboard-preferences";
 
+/** Scrolls a sideways row so its selected button is visible, without moving the page. */
+function useKeepSelectedInView(selection: string) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = ref.current;
+    const item = row?.querySelector<HTMLElement>('[aria-pressed="true"], [aria-current="page"]');
+    if (!row || !item) return;
+    row.scrollLeft = item.offsetLeft - row.offsetLeft - (row.clientWidth - item.offsetWidth) / 2;
+  }, [selection]);
+  return ref;
+}
+
 interface DashboardPreferences {
   selectedVenues: string[];
   selectedDate?: string;
@@ -302,6 +314,10 @@ function DashboardContent() {
   const [selectedWatchIds, setSelectedWatchIds] = useState<Set<number>>(new Set());
   const [bulkEditMode, setBulkEditMode] = useState(false);
   const [selectionMode, setSelectionMode] = useState(false);
+
+  // Keep the chosen day and admin tab in view in their swipeable rows
+  const dateRowRef = useKeepSelectedInView(`${selectedDate}-${activeTab}-${status}`);
+  const adminRowRef = useKeepSelectedInView(`${adminSubTab}-${activeTab}-${status}-${isAdmin}`);
 
   // Ref for scrolling to alerts panel
   const alertsRef = useRef<HTMLDivElement>(null);
@@ -925,6 +941,8 @@ function DashboardContent() {
     return null;
   }
 
+  const oneVenue = selectedVenueInfo.length === 1;
+
   // Map activeTab → SiteNav tab id
   const navTabMap: Record<string, "courts" | "alerts" | "settings" | "admin"> = {
     availability: "courts",
@@ -966,7 +984,8 @@ function DashboardContent() {
         }}
       />
 
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-4 pb-28 sm:py-8">
+      <h1 className="sr-only">Dashboard</h1>
       {/* Guest banner */}
       {isGuest && (
         <div className="mb-6 px-4 py-3 bg-amber-500/10 border border-amber-500/20 rounded-xl flex items-center justify-between gap-4">
@@ -975,7 +994,7 @@ function DashboardContent() {
           </p>
           <Link
             href="/login"
-            className="shrink-0 px-3 py-1.5 bg-[var(--green)] text-black rounded-lg text-xs font-semibold hover:bg-green-400 transition-all duration-150"
+            className="max-sm:hidden shrink-0 sm:inline-flex items-center min-h-10 sm:min-h-0 px-4 py-1.5 bg-[var(--green)] text-black rounded-full text-xs font-bold hover:bg-green-400 transition-all duration-150"
           >
             Sign in
           </Link>
@@ -987,16 +1006,18 @@ function DashboardContent() {
         <>
           {/* Venue selector - Multi-select Dropdown */}
           <div className="mb-4">
-            <label className="block text-sm font-medium mb-2">
+            <span id="venues-label" className="block text-sm font-medium mb-2">
               Venues (select multiple)
-            </label>
+            </span>
             <div className="relative">
               <button
                 type="button"
+                aria-labelledby="venues-label venues-value"
+                aria-expanded={venueDropdownOpen}
                 onClick={() => setVenueDropdownOpen(!venueDropdownOpen)}
-                className="w-full p-2 border rounded-lg bg-[var(--surface)] text-left flex items-center justify-between hover:bg-[var(--surface)] transition-colors"
+                className="w-full min-h-11 px-3 py-2 border rounded-lg bg-[var(--surface)] text-left flex items-center justify-between hover:bg-[var(--surface)] transition-colors"
               >
-                <span className="text-sm text-[var(--text)]">
+                <span id="venues-value" className="text-sm text-[var(--text)]">
                   {selectedVenues.length === 0
                     ? "Select venues..."
                     : selectedVenues.length === 1
@@ -1026,11 +1047,11 @@ function DashboardContent() {
                     className="fixed inset-0 z-10"
                     onClick={() => setVenueDropdownOpen(false)}
                   />
-                  <div className="absolute z-20 w-full mt-1 bg-[var(--surface)] border rounded-lg shadow-lg max-h-64 overflow-y-auto">
+                  <div className="absolute z-20 w-full mt-1 bg-[var(--surface)] border rounded-lg shadow-lg max-h-[60dvh] sm:max-h-64 overflow-y-auto">
                     <div className="p-2">
                       {/* Select All Checkbox */}
                       <label
-                        className="flex items-center gap-2 p-2 rounded hover:bg-[var(--surface)] cursor-pointer border-b border-[var(--border)] mb-1"
+                        className="flex items-center gap-3 px-2 min-h-11 sm:min-h-9 rounded hover:bg-[var(--surface-3)] cursor-pointer border-b border-[var(--border)] mb-1"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <input
@@ -1048,7 +1069,7 @@ function DashboardContent() {
                               setSelectedVenues([VENUES[0].slug]);
                             }
                           }}
-                          className="w-4 h-4 text-green-600 border-[var(--border)] rounded focus:ring-green-500"
+                          className="w-5 h-5 sm:w-4 sm:h-4 text-green-600 border-[var(--border)] rounded focus:ring-green-500"
                         />
                         <span className="text-sm font-medium text-[var(--text)]">
                           All Venues
@@ -1060,7 +1081,7 @@ function DashboardContent() {
                         return (
                           <label
                             key={venue.slug}
-                            className="flex items-center gap-2 p-2 rounded hover:bg-[var(--surface)] cursor-pointer"
+                            className="flex items-center gap-3 px-2 min-h-11 sm:min-h-9 rounded hover:bg-[var(--surface-3)] cursor-pointer"
                             onClick={(e) => e.stopPropagation()}
                           >
                             <input
@@ -1078,7 +1099,7 @@ function DashboardContent() {
                                   }
                                 }
                               }}
-                              className="w-4 h-4 text-green-600 border-[var(--border)] rounded focus:ring-green-500"
+                              className="w-5 h-5 sm:w-4 sm:h-4 text-green-600 border-[var(--border)] rounded focus:ring-green-500"
                             />
                             <span className="text-sm text-[var(--text)]">
                               {venue.name}
@@ -1097,14 +1118,14 @@ function DashboardContent() {
                 </p>
               )}
               {selectedVenues.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-2">
+                <div className={`mt-2 flex-wrap gap-2 ${selectedVenues.length > 1 ? "flex" : "hidden sm:flex"}`}>
                   {selectedVenues.map((venueSlug) => {
                     const venue = VENUES.find((v) => v.slug === venueSlug);
                     if (!venue) return null;
                     return (
                       <span
                         key={venueSlug}
-                        className="inline-flex items-center gap-1 px-2 py-1 bg-[var(--green)]/10 text-[var(--green)] rounded text-xs"
+                        className="inline-flex items-center pl-3 sm:pl-2 bg-[var(--green)]/10 text-[var(--green)] rounded-lg sm:rounded text-xs"
                       >
                         {venue.name}
                         <button
@@ -1113,7 +1134,7 @@ function DashboardContent() {
                               selectedVenues.filter((v) => v !== venueSlug)
                             );
                           }}
-                          className="hover:text-green-600"
+                          className="grid place-items-center w-10 h-10 sm:w-6 sm:h-6 text-base sm:text-xs hover:text-[var(--text)] cursor-pointer"
                           aria-label={`Remove ${venue.name}`}
                         >
                           ×
@@ -1128,16 +1149,17 @@ function DashboardContent() {
 
           {/* Date selector */}
           <div className="mb-6">
-            <label className="block text-xs font-medium text-[var(--text-3)] uppercase tracking-widest mb-2">Date</label>
-            <div className="flex gap-2 flex-wrap">
+            <span className="block text-xs font-medium text-[var(--text-3)] uppercase tracking-widest mb-2">Date</span>
+            <div ref={dateRowRef} className="scroll-row -mx-4 px-4 sm:mx-0 sm:px-0 flex gap-2 sm:flex-wrap">
               {dates.map((date) => (
                 <button
                   key={date}
                   onClick={() => setSelectedDate(date)}
-                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all duration-150 cursor-pointer ${
+                  aria-pressed={selectedDate === date}
+                  className={`shrink-0 min-h-11 sm:min-h-0 px-3.5 sm:px-3 py-1.5 rounded-full text-sm font-medium transition-all duration-150 cursor-pointer ${
                     selectedDate === date
-                      ? "bg-[var(--green)] text-black shadow-[0_0_12px_rgba(34,197,94,0.2)]"
-                      : "bg-[var(--surface)] border border-[var(--border)] text-[var(--text-2)] hover:border-[var(--text-3)] hover:text-[var(--text)]"
+                      ? "bg-[var(--text)] text-black font-bold"
+                      : "bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface-3)]"
                   }`}
                 >
                   {formatDate(date)}
@@ -1147,15 +1169,15 @@ function DashboardContent() {
           </div>
 
           {/* Availability table */}
-          <div className="border border-[var(--border)] rounded-xl overflow-hidden">
-            <div className="bg-[var(--surface)] px-4 py-3 border-b border-[var(--border)]">
+          <div className="bg-[var(--surface)] rounded-xl overflow-hidden">
+            <div className="px-4 py-3">
               <div className="flex justify-between items-center">
                 <div>
                   <h2 className="font-semibold text-[var(--text)]">Availability</h2>
                   <p className="text-xs text-[var(--text-3)] font-[family-name:var(--font-mono)] mt-0.5">{formatDate(selectedDate)}</p>
                 </div>
                 {availability?.lastUpdated && (
-                  <div className="flex items-center gap-2 px-3 py-1.5 bg-[var(--surface-2)] rounded-full border border-[var(--border)]">
+                  <div className="flex items-center gap-2">
                     <span className="relative flex h-1.5 w-1.5">
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[var(--green)] opacity-60"></span>
                       <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-[var(--green)]"></span>
@@ -1187,23 +1209,33 @@ function DashboardContent() {
                 No data yet — check back after the next scrape.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full" style={{ tableLayout: "fixed", minWidth: "600px" }}>
+              <div className="overflow-x-auto" role="region" aria-label="Court availability" tabIndex={0}>
+                {selectedVenueInfo.length > 2 && (
+                  <p className="sm:hidden sticky left-0 px-3 py-2 text-xs text-[var(--text-2)] border-b border-[var(--border)]">
+                    Swipe the table sideways to see all {selectedVenueInfo.length} venues
+                  </p>
+                )}
+                {/* Phones: a narrow time column, and venues share the rest of the screen. */}
+                <table
+                  className="w-full table-fixed min-w-[var(--phone-min)] sm:min-w-[600px]"
+                  style={{ "--phone-min": `${56 + selectedVenueInfo.length * 124}px` } as React.CSSProperties}
+                >
                   <colgroup>
-                    <col style={{ width: "76px" }} />
+                    <col className="w-14 sm:w-[76px]" />
                     {selectedVenueInfo.map((venue) => (
-                      <col key={venue.slug} style={{ width: "150px" }} />
+                      <col key={venue.slug} className="sm:w-[150px]" />
                     ))}
                   </colgroup>
-                  <thead className="bg-[var(--surface-2)] border-b border-[var(--border)]">
+                  <thead className="border-b border-[var(--border)]">
                     <tr>
-                      <th className="px-4 py-2.5 text-left text-xs font-semibold text-[var(--text-3)] uppercase tracking-widest sticky left-0 bg-[var(--bg)] z-10 border-r border-[var(--border)]">
+                      <th scope="col" className="px-2 sm:px-4 py-2.5 text-left text-xs font-semibold text-[var(--text-3)] uppercase sm:tracking-widest sticky left-0 bg-[var(--surface)] z-10">
                         Time
                       </th>
                       {selectedVenueInfo.map((venue) => (
                         <th
                           key={venue.slug}
-                          className="px-4 py-2.5 text-center text-xs font-semibold text-[var(--text-2)] uppercase tracking-widest"
+                          scope="col"
+                          className="px-2 sm:px-4 py-2.5 text-center text-xs font-semibold text-[var(--text-2)] uppercase tracking-wide sm:tracking-widest"
                         >
                           {venue.name}
                         </th>
@@ -1213,10 +1245,10 @@ function DashboardContent() {
                   <tbody className="divide-y divide-[var(--border-subtle)]">
                     {sortedTimes.map((time) => {
                       return (
-                      <tr key={time} className="transition-colors duration-100 hover:bg-[var(--surface)]">
-                        <td className="px-4 py-2.5 sticky left-0 z-10 border-r border-[var(--border)] bg-[var(--bg)] text-[var(--text-2)]">
+                      <tr key={time} className="group">
+                        <th scope="row" className="px-2 sm:px-4 py-1 sm:py-2.5 text-left font-normal sticky left-0 z-10 bg-[var(--surface)] text-[var(--text-2)]">
                           <span className="font-[family-name:var(--font-mono)] text-sm tabular-nums">{time}</span>
-                        </td>
+                        </th>
                         {selectedVenueInfo.map((venue) => {
                           const venueData = slotsByTimeAndVenue[time]?.[venue.slug] || {
                             available: 0,
@@ -1231,14 +1263,14 @@ function DashboardContent() {
                           const isBooked = venueData.booked > 0 && venueData.available === 0 && venueData.coaching === 0;
                           const isClosed = total > 0 && venueData.available === 0 && venueData.booked === 0 && venueData.coaching === 0;
 
-                          let statusClass = "bg-transparent text-[var(--text-3)] border border-transparent";
+                          let statusClass = "bg-transparent text-[var(--text-3)]";
                           let statusText = "—";
                           let showCount = false;
                           let statusCount = 0;
                           let minPrice: number | null = null;
 
                           if (hasAvailable) {
-                            statusClass = "bg-[var(--green)]/10 border border-[var(--green)]/30 text-[var(--green)]";
+                            statusClass = "bg-[var(--green)]/15 hover:bg-[var(--green)]/25 text-[var(--green)]";
                             statusText = "Available";
                             statusCount = venueData.available;
                             showCount = true;
@@ -1246,13 +1278,13 @@ function DashboardContent() {
                               minPrice = Math.min(...venueData.prices);
                             }
                           } else if (isCoaching) {
-                            statusClass = "bg-blue-500/10 border border-blue-500/20 text-blue-400";
+                            statusClass = "bg-[var(--surface-2)] text-[var(--blue)]";
                             statusText = "Coaching";
                           } else if (isBooked) {
-                            statusClass = "bg-red-500/10 border border-red-500/20 text-red-400/70";
+                            statusClass = "bg-[var(--surface-2)] text-[var(--text-2)]";
                             statusText = "Booked";
                           } else if (isClosed) {
-                            statusClass = "bg-[var(--surface)] border border-[var(--border-subtle)] text-[var(--text-3)]";
+                            statusClass = "bg-transparent text-[var(--text-3)]";
                             statusText = "Closed";
                           }
 
@@ -1263,22 +1295,28 @@ function DashboardContent() {
 
                           const cellContent = (
                             <div
-                              className={`relative px-2 py-2 rounded-lg text-center text-xs font-medium min-h-[52px] flex flex-col justify-center gap-0.5 ${statusClass}`}
+                              className={`relative rounded-lg text-xs font-medium flex sm:min-h-[52px] sm:px-2 sm:py-2 sm:flex-col sm:justify-center sm:gap-0.5 sm:text-center ${
+                                oneVenue
+                                  ? "min-h-11 px-3 items-center justify-between text-sm sm:text-xs sm:items-stretch"
+                                  : "min-h-11 px-1.5 py-1.5 flex-col justify-center text-center"
+                              } ${statusClass}`}
                             >
                               {cellMatchesWatch && (
                                 <span
                                   title="Your watch covers this time — courts available to book"
-                                  className="absolute top-1.5 right-1.5 inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-[var(--green)] text-black text-[8px] font-bold z-10 pointer-events-none"
+                                  className={`absolute inline-flex items-center justify-center w-4 h-4 sm:w-3.5 sm:h-3.5 rounded-full bg-[var(--green)] text-black text-[9px] sm:text-[8px] font-bold z-10 pointer-events-none sm:top-1.5 sm:right-1.5 sm:left-auto ${
+                                    oneVenue ? "-top-1 -left-1" : "top-1 right-1"
+                                  }`}
                                 >
                                   ★
                                 </span>
                               )}
                               <div className="font-semibold">{statusText}</div>
                               {showCount && total > 0 && (
-                                <div className="opacity-70">
-                                  <div className="font-[family-name:var(--font-mono)]">{statusCount} court{statusCount !== 1 ? "s" : ""}</div>
+                                <div className={oneVenue ? "flex items-baseline gap-3 sm:block" : ""}>
+                                  <div className="font-[family-name:var(--font-mono)] text-xs">{statusCount} court{statusCount !== 1 ? "s" : ""}</div>
                                   {minPrice !== null && (
-                                    <div className="text-[10px]">from £{minPrice.toFixed(2)}</div>
+                                    <div className="text-xs sm:text-[11px]">from £{minPrice.toFixed(2)}</div>
                                   )}
                                 </div>
                               )}
@@ -1286,13 +1324,13 @@ function DashboardContent() {
                           );
 
                           return (
-                            <td key={venue.slug} className="px-2 py-2">
+                            <td key={venue.slug} className="p-1 sm:px-2 sm:py-2">
                               {hasAvailable ? (
                                 <a
                                   href={getBookingUrl(venue.slug, selectedDate)}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="block hover:scale-[1.02] transition-transform duration-100 cursor-pointer"
+                                  className="block cursor-pointer"
                                 >
                                   {cellContent}
                                 </a>
@@ -1312,21 +1350,21 @@ function DashboardContent() {
           </div>
 
           {/* Legend */}
-          <div className="mt-4 flex flex-wrap gap-4 text-sm">
-            <div className="flex items-center gap-2">
-              <div className="w-3 h-3 rounded-sm bg-[var(--green)]/30 border border-[var(--green)]/50"></div>
+          <div className="mt-4 flex flex-wrap gap-4 text-sm text-[var(--text-2)]">
+            <div className="hidden sm:flex items-center gap-2">
+              <div className="w-3 h-3 rounded-full bg-[var(--green)]"></div>
               <span>Available</span>
             </div>
-            <div className="flex items-center gap-2">
-              <div className="w-4 h-4 rounded bg-blue-400"></div>
+            <div className="hidden sm:flex items-center gap-2">
+              <div className="w-3 h-3 rounded-full bg-[var(--blue)]"></div>
               <span>Coaching</span>
             </div>
-            <div className="flex items-center gap-2">
-              <div className="w-4 h-4 rounded bg-red-400"></div>
+            <div className="hidden sm:flex items-center gap-2">
+              <div className="w-3 h-3 rounded-full bg-[var(--text-2)]"></div>
               <span>Booked</span>
             </div>
-            <div className="flex items-center gap-2">
-              <div className="w-3 h-3 rounded bg-[var(--surface-3)] border border-[var(--border)]"></div>
+            <div className="hidden sm:flex items-center gap-2">
+              <div className="w-3 h-3 rounded-full border border-[var(--text-3)]"></div>
               <span>Closed</span>
             </div>
             {isAuthenticated && watches.some(w => w.active) && (
@@ -1350,7 +1388,7 @@ function DashboardContent() {
                     href={getBookingUrl(venueSlug, selectedDate)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--green)] hover:text-[var(--green)] rounded-lg text-xs font-medium transition-all duration-150"
+                    className="inline-flex items-center gap-1.5 px-3 min-h-10 sm:min-h-0 py-1.5 bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--green)] hover:text-[var(--green)] rounded-full text-xs font-medium transition-all duration-150"
                   >
                     {venue.name}
                     <svg className="w-3 h-3 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1364,9 +1402,9 @@ function DashboardContent() {
 
           {/* My Recent Alerts — always visible below the table for authenticated users */}
           {isAuthenticated && (
-            <div className="mt-8" ref={alertsRef}>
+            <div className="mt-8 scroll-mt-20" ref={alertsRef}>
               <div className="flex items-center justify-between mb-3">
-                <h2 className="text-sm font-semibold text-[var(--text)] uppercase tracking-widest">Recent Alerts</h2>
+                <h2 className="text-xl font-bold text-[var(--text)]">Recent Alerts</h2>
                 {matches.length > 0 && (
                   <span className="text-xs text-[var(--text-3)]">
                     {alertsPage * ALERTS_PER_PAGE + 1}–{Math.min((alertsPage + 1) * ALERTS_PER_PAGE, matches.length)} of {matches.length}
@@ -1393,7 +1431,7 @@ function DashboardContent() {
                   {" "}to get notified when slots open.
                 </div>
               ) : (
-                <div className="border border-[var(--border)] rounded-xl overflow-hidden">
+                <div className="bg-[var(--surface)] rounded-xl overflow-hidden">
                   <div className="divide-y divide-[var(--border-subtle)]">
                     {matches.slice(alertsPage * ALERTS_PER_PAGE, (alertsPage + 1) * ALERTS_PER_PAGE).map((match) => {
                       const isAvailable = match.currentStatus === "available";
@@ -1401,15 +1439,15 @@ function DashboardContent() {
                       const isTaken = !isAvailable && !isExpired;
 
                       return (
-                        <div key={match.slotKey} className="flex items-center justify-between px-4 py-3 gap-3 hover:bg-[var(--surface)] transition-colors duration-100">
+                        <div key={match.slotKey} className="flex items-center justify-between px-4 py-3 gap-3 hover:bg-[var(--surface-2)] transition-colors">
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="font-medium text-sm text-[var(--text)]">{match.venueName}</span>
-                              <span className="text-[var(--border)] text-xs">·</span>
+                              <span aria-hidden className="max-sm:hidden text-[var(--text-3)] text-xs">·</span>
                               <span className="text-sm text-[var(--text-2)] font-[family-name:var(--font-mono)]">
                                 {new Date(match.date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}
                               </span>
-                              <span className="text-[var(--border)] text-xs">·</span>
+                              <span aria-hidden className="max-sm:hidden text-[var(--text-3)] text-xs">·</span>
                               <span className="text-sm font-[family-name:var(--font-mono)] text-[var(--text-2)]">{match.time}</span>
                               <span className="text-xs text-[var(--text-3)] truncate max-w-[120px] font-[family-name:var(--font-mono)]">{match.court}</span>
                             </div>
@@ -1427,7 +1465,7 @@ function DashboardContent() {
                                   href={getBookingUrl(match.venueSlug, match.date)}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="px-3 py-1.5 bg-[var(--green)] text-black rounded-lg text-xs font-semibold hover:bg-green-400 transition-all duration-150 shadow-[0_0_8px_rgba(34,197,94,0.2)]"
+                                  className="inline-flex items-center min-h-10 sm:min-h-0 px-3 py-1.5 bg-[var(--green)] text-black rounded-full text-xs font-semibold hover:bg-green-400 transition-all duration-150"
                                 >
                                   Book Now
                                 </a>
@@ -1451,11 +1489,11 @@ function DashboardContent() {
                     })}
                   </div>
                   {matches.length > ALERTS_PER_PAGE && (
-                    <div className="flex items-center justify-between px-4 py-2.5 border-t border-[var(--border)] bg-[var(--surface)]">
+                    <div className="flex items-center justify-between px-4 py-2.5 border-t border-[var(--border)]">
                       <button
                         onClick={() => setAlertsPage((p) => Math.max(0, p - 1))}
                         disabled={alertsPage === 0}
-                        className="flex items-center gap-1 text-xs text-[var(--text-2)] hover:text-[var(--text)] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                        className="flex items-center gap-1 min-h-10 sm:min-h-0 px-2 -mx-2 text-xs text-[var(--text-2)] hover:text-[var(--text)] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                       >
                         <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                           <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
@@ -1468,7 +1506,7 @@ function DashboardContent() {
                       <button
                         onClick={() => setAlertsPage((p) => Math.min(Math.ceil(matches.length / ALERTS_PER_PAGE) - 1, p + 1))}
                         disabled={(alertsPage + 1) * ALERTS_PER_PAGE >= matches.length}
-                        className="flex items-center gap-1 text-xs text-[var(--text-2)] hover:text-[var(--text)] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                        className="flex items-center gap-1 min-h-10 sm:min-h-0 px-2 -mx-2 text-xs text-[var(--text-2)] hover:text-[var(--text)] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                       >
                         Next
                         <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -1510,9 +1548,9 @@ function DashboardContent() {
 
           {/* Watches Section */}
           <section>
-            <div className="flex justify-between items-center mb-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center mb-4">
               <div>
-                <h2 className="text-xl font-semibold">Your Watches</h2>
+                <h2 className="text-xl font-bold">Your Watches</h2>
                 <p className="text-sm text-[var(--text-2)] mt-1">
                   Watches define which venues and time slots you want to be notified
                   about when they become available.
@@ -1526,24 +1564,25 @@ function DashboardContent() {
                       setSelectedWatchIds(new Set());
                     }
                   }}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors text-sm ${
+                  className={`flex flex-1 sm:flex-none items-center justify-center gap-2 px-4 min-h-11 sm:min-h-0 py-2 rounded-full font-medium transition-colors text-sm ${
                     selectionMode
-                      ? "bg-[var(--green)] text-black hover:bg-green-400"
+                      ? "bg-[var(--text)] text-black"
                       : "bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface-3)]"
                   }`}
-                  title="Bulk delete watches"
+                  title="Select watches to change together"
+                  aria-pressed={selectionMode}
                 >
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg aria-hidden className="w-5 h-5 hidden sm:block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                   </svg>
-                  {selectionMode && "Cancel"}
+                  {selectionMode ? "Cancel" : <span className="sm:sr-only">Select</span>}
                 </button>
                 <button
                   onClick={() => {
                     setEditingWatch(null);
                     setShowWatchForm(true);
                   }}
-                  className="flex items-center gap-2 px-4 py-2 bg-[var(--green)] text-black rounded-lg font-semibold hover:bg-green-400 transition-colors text-sm"
+                  className="flex flex-1 sm:flex-none items-center justify-center gap-2 px-4 min-h-11 sm:min-h-0 py-2 bg-[var(--green)] text-black rounded-full font-semibold hover:bg-green-400 transition-colors text-sm"
                 >
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -1563,7 +1602,7 @@ function DashboardContent() {
                     setEditingWatch(null);
                     setShowWatchForm(true);
                   }}
-                  className="px-4 py-2 bg-[var(--green)] text-black rounded-lg font-semibold hover:bg-green-400 transition-colors text-sm"
+                  className="min-h-11 sm:min-h-0 px-4 py-2 bg-[var(--green)] text-black rounded-full font-semibold hover:bg-green-400 transition-colors text-sm shrink-0"
                 >
                   Create Your First Watch
                 </button>
@@ -1572,41 +1611,41 @@ function DashboardContent() {
               <div className="space-y-6">
                 {/* Bulk Actions Bar */}
                 {selectionMode && selectedWatchIds.size > 0 && (
-                  <div className="sticky top-0 z-10 bg-[var(--surface)] border-2 border-[var(--green)] rounded-lg p-4 shadow-lg">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
+                  <div className="sticky top-16 z-20 bg-[var(--surface)] border-2 border-[var(--green)] rounded-lg p-3 sm:p-4 shadow-lg">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex items-center justify-between sm:justify-start gap-3">
                         <span className="text-sm font-medium text-[var(--text)]">
                           {selectedWatchIds.size} watch{selectedWatchIds.size > 1 ? 'es' : ''} selected
                         </span>
                         <button
                           onClick={clearSelection}
-                          className="text-xs text-[var(--text-2)] hover:text-[var(--text)]"
+                          className="min-h-10 sm:min-h-0 px-2 -mx-2 text-xs text-[var(--text-2)] hover:text-[var(--text)]"
                         >
                           Clear selection
                         </button>
                       </div>
-                      <div className="flex gap-2">
+                      <div className="grid grid-cols-2 gap-2 sm:flex">
                         <button
                           onClick={() => handleBulkToggle(true)}
-                          className="px-3 py-1.5 text-xs bg-[var(--green)]/10 hover:bg-[var(--green)]/20 text-[var(--green)] rounded-lg font-medium transition-colors"
+                          className="min-h-11 sm:min-h-0 px-3 py-1.5 text-sm sm:text-xs bg-[var(--green)]/10 hover:bg-[var(--green)]/20 text-[var(--green)] rounded-full font-medium transition-colors"
                         >
                           Activate All
                         </button>
                         <button
                           onClick={() => handleBulkToggle(false)}
-                          className="px-3 py-1.5 text-xs bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-[var(--text-2)] rounded-lg font-medium transition-colors"
+                          className="min-h-11 sm:min-h-0 px-3 py-1.5 text-sm sm:text-xs bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-[var(--text-2)] rounded-full font-medium transition-colors"
                         >
                           Pause All
                         </button>
                         <button
                           onClick={() => setBulkEditMode(true)}
-                          className="px-3 py-1.5 text-xs bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-[var(--text-2)] rounded-lg font-medium transition-colors"
+                          className="min-h-11 sm:min-h-0 px-3 py-1.5 text-sm sm:text-xs bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-[var(--text-2)] rounded-full font-medium transition-colors"
                         >
                           Bulk Edit
                         </button>
                         <button
                           onClick={handleBulkDelete}
-                          className="px-3 py-1.5 text-xs bg-[var(--red)]/10 hover:bg-[var(--red)]/20 text-[var(--red)] border border-[var(--red)]/20 rounded-lg font-medium transition-colors"
+                          className="min-h-11 sm:min-h-0 px-3 py-1.5 text-sm sm:text-xs bg-[var(--red)]/10 hover:bg-[var(--red)]/20 text-[var(--red)] border border-[var(--red)]/20 rounded-full font-medium transition-colors"
                         >
                           Delete ({selectedWatchIds.size})
                         </button>
@@ -1618,7 +1657,7 @@ function DashboardContent() {
                 {/* Select All Checkbox - Only show in selection mode */}
                 {watches.length > 0 && selectionMode && (
                   <div className="flex items-center gap-2 pb-2">
-                    <label className="flex items-center gap-2 cursor-pointer group">
+                    <label className="flex items-center gap-2 min-h-11 sm:min-h-0 cursor-pointer group">
                       <input
                         type="checkbox"
                         checked={selectedWatchIds.size === watches.length && watches.length > 0}
@@ -1658,8 +1697,7 @@ function DashboardContent() {
                   /** Single theme for all watches (matches app --green) */
                   const WATCH_DISPLAY_COLOR = {
                     bg: "bg-[var(--green)]",
-                    bgLight: "bg-[var(--green-dim)]",
-                    border: "border-[var(--green-border)]",
+                    bgLight: "bg-[var(--green)]/25",
                   } as const;
 
                   const watchesWithColors = watches.map((watch) => ({
@@ -1700,18 +1738,18 @@ function DashboardContent() {
                     const sortedTimeSlots = TIME_SLOTS.filter(t => allTimeSlots.has(t));
 
                     return (
-                      <div key={venueName} className="border border-[var(--border)] rounded-xl overflow-hidden bg-[var(--surface)] border border-[var(--border)]">
+                      <div key={venueName} className="rounded-xl overflow-hidden bg-[var(--surface)]">
                         {/* Venue Header with Watch Legend */}
-                        <div className="bg-[var(--surface)] px-4 py-3 border-b border-[var(--border)]">
-                          <div className="flex items-center justify-between mb-2">
-                            <div className="flex items-center gap-3">
+                        <div className="px-4 pt-4 pb-1">
+                          <div className="flex items-center justify-between sm:mb-2">
+                            <div className="flex items-center gap-3 flex-wrap">
                               <h3 className="font-semibold text-lg text-[var(--text)]">{venueName}</h3>
-                              <span className="text-xs text-[var(--text-2)] bg-[var(--surface)] px-2 py-0.5 rounded-full border border-[var(--border)]">
+                              <span className="text-xs text-[var(--text-2)] bg-[var(--surface-3)] px-2 py-0.5 rounded-full">
                                 {venueWatches.length} watch{venueWatches.length > 1 ? 'es' : ''}
                               </span>
                             </div>
                           </div>
-                          <div className="flex items-start gap-2 mt-2 text-xs text-[var(--text-2)]">
+                          <div className="hidden sm:flex items-start gap-2 mt-2 text-xs text-[var(--text-2)]">
                             <span
                               className="mt-0.5 w-3 h-3 rounded-full bg-[var(--green)] shrink-0"
                               aria-hidden
@@ -1729,7 +1767,7 @@ function DashboardContent() {
                         </div>
 
                       {/* Calendar View */}
-                      <div className="p-4">
+                      <div className="p-3 sm:p-4">
                         {sortedTimeSlots.length === 0 ? (
                           <p className="text-sm text-[var(--text-2)] text-center py-8">
                             No times configured for any watch
@@ -1768,15 +1806,15 @@ function DashboardContent() {
                                       return (
                                         <div
                                           key={day}
-                                          className="min-h-[32px] border border-[var(--border)] rounded p-1 flex flex-wrap gap-0.5 items-start"
+                                          className="min-h-[36px] sm:min-h-[32px] bg-[var(--surface-2)] rounded p-0.5 sm:p-1 flex flex-wrap gap-0.5 items-start"
                                         >
                                           {watchesForThisSlot.map((watch) => {
                                             const isSelected = selectedWatchIds.has(watch.id);
                                             return (
                                               <div
                                                 key={watch.id}
-                                                className={`flex-1 min-w-[20px] h-6 rounded ${watch.color.bgLight} border ${watch.color.border} flex items-center justify-center cursor-pointer transition-all ${
-                                                  isSelected ? "ring-2 ring-[var(--green)] ring-offset-2 ring-offset-[var(--bg)]" : ""
+                                                className={`flex-1 min-w-[20px] h-8 sm:h-6 rounded ${watch.color.bgLight} flex items-center justify-center cursor-pointer transition-all ${
+                                                  isSelected ? "ring-2 ring-inset ring-[var(--green)]" : ""
                                                 } ${!watch.active ? "opacity-50" : ""}`}
                                                 title={`${watch.venueName || 'Watch'} - ${time} ${day}`}
                                                 onClick={() => {
@@ -1791,6 +1829,7 @@ function DashboardContent() {
                                                 {selectionMode && (
                                                   <input
                                                     type="checkbox"
+                                                    aria-label={`Select ${watch.venueName ?? "watch"}, ${time} ${day}`}
                                                     checked={isSelected}
                                                     onChange={() => toggleWatchSelection(watch.id)}
                                                     onClick={(e) => e.stopPropagation()}
@@ -1821,17 +1860,18 @@ function DashboardContent() {
                             return (
                               <div
                                 key={watch.id}
-                                className={`flex items-center gap-2 px-3 py-2 rounded-lg border transition-all ${
+                                className={`flex flex-wrap w-full sm:w-auto items-center gap-x-2 gap-y-3 p-3 sm:py-2 rounded-lg border transition-all ${
                                   isSelected
                                     ? "bg-[var(--green-dim)] border-[var(--green)]"
-                                    : "bg-[var(--surface)] border-[var(--border)]"
+                                    : "bg-[var(--surface-2)] border-transparent"
                                 }`}
                               >
                                 {/* Checkbox - Only show in selection mode */}
                                 {selectionMode && (
-                                  <label className="cursor-pointer">
+                                  <label className="grid place-items-center w-10 h-10 -m-2 sm:w-auto sm:h-auto sm:m-0 cursor-pointer">
                                     <input
                                       type="checkbox"
+                                      aria-label={`Select this ${watch.venueName ?? ""} watch`}
                                       checked={isSelected}
                                       onChange={() => toggleWatchSelection(watch.id)}
                                       className="sr-only peer"
@@ -1870,12 +1910,12 @@ function DashboardContent() {
                                 </div>
 
                                 {/* Actions */}
-                                <div className="flex gap-1 ml-auto">
+                                <div className="grid grid-cols-3 gap-2 w-full sm:flex sm:gap-1 sm:w-auto sm:ml-auto">
                                   <button
                                     onClick={() => handleToggleWatch(watch.id, watch.active)}
-                                    className={`px-2 py-1 text-xs rounded font-medium transition-colors ${
+                                    className={`min-h-11 sm:min-h-0 px-2 py-1 text-sm sm:text-xs rounded-full font-medium transition-colors ${
                                       watch.active
-                                        ? "bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-[var(--text-2)]"
+                                        ? "bg-[var(--surface-3)] hover:bg-[var(--border)] text-[var(--text)]"
                                         : "bg-[var(--green)]/10 hover:bg-[var(--green)]/20 text-[var(--green)]"
                                     }`}
                                     title={watch.active ? "Pause watch" : "Activate watch"}
@@ -1887,14 +1927,14 @@ function DashboardContent() {
                                       const { color: _color, ...watchWithoutColor } = watch;
                                       setEditingWatch(watchWithoutColor);
                                     }}
-                                    className="px-2 py-1 text-xs bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-[var(--text-2)] rounded font-medium transition-colors"
+                                    className="min-h-11 sm:min-h-0 px-2 py-1 text-sm sm:text-xs bg-[var(--surface-3)] hover:bg-[var(--border)] text-[var(--text)] rounded-full font-medium transition-colors"
                                     title="Edit watch"
                                   >
                                     Edit
                                   </button>
                                   <button
                                     onClick={() => handleDeleteWatch(watch.id)}
-                                    className="px-2 py-1 text-xs bg-[var(--red)]/10 hover:bg-[var(--red)]/20 text-[var(--red)] border border-[var(--red)]/20 rounded font-medium transition-colors"
+                                    className="min-h-11 sm:min-h-0 px-2 py-1 text-sm sm:text-xs bg-[var(--red)]/10 hover:bg-[var(--red)]/20 text-[var(--red)] rounded-full font-medium transition-colors"
                                     title="Delete watch"
                                   >
                                     Delete
@@ -1915,9 +1955,9 @@ function DashboardContent() {
 
           {/* Notification Channels Section */}
           <section>
-            <div className="flex justify-between items-center mb-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center mb-4">
               <div>
-                <h2 className="text-xl font-semibold">Notification Channels</h2>
+                <h2 className="text-xl font-bold">Notification Channels</h2>
                 <p className="text-sm text-[var(--text-2)] mt-1">
                   Choose how you want to receive notifications when courts become
                   available.
@@ -1928,7 +1968,7 @@ function DashboardContent() {
                   setEditingChannel(null);
                   setShowChannelForm(true);
                 }}
-                className="px-4 py-2 bg-[var(--green)] text-black rounded-lg font-semibold hover:bg-green-400 transition-colors text-sm"
+                className="min-h-11 sm:min-h-0 px-4 py-2 bg-[var(--green)] text-black rounded-full font-semibold hover:bg-green-400 transition-colors text-sm shrink-0"
               >
                 + Add Channel
               </button>
@@ -1946,7 +1986,7 @@ function DashboardContent() {
                     setEditingChannel(null);
                     setShowChannelForm(true);
                   }}
-                  className="px-4 py-2 bg-[var(--green)] text-black rounded-lg font-semibold hover:bg-green-400 transition-colors text-sm"
+                  className="min-h-11 sm:min-h-0 px-4 py-2 bg-[var(--green)] text-black rounded-full font-semibold hover:bg-green-400 transition-colors text-sm shrink-0"
                 >
                   Add Your First Channel
                 </button>
@@ -1956,49 +1996,49 @@ function DashboardContent() {
                 {channels.map((channel) => (
                   <div
                     key={channel.id}
-                    className={`p-4 border rounded-lg ${
+                    className={`p-4 rounded-xl ${
                       channel.active
                         ? "bg-[var(--surface)]"
-                        : "bg-[var(--surface)] opacity-60"
+                        : "bg-[var(--surface)]"
                     }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3 flex-1">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex items-center gap-3 flex-1 min-w-0">
                         <div
-                          className={`w-10 h-10 rounded-full flex items-center justify-center ${
+                          className={`w-10 h-10 shrink-0 rounded-full flex items-center justify-center ${
                             channel.type === "telegram"
-                              ? "bg-blue-100"
+                              ? "bg-blue-500/15"
                               : channel.type === "email"
-                                ? "bg-purple-100"
-                                : "bg-green-100"
+                                ? "bg-purple-500/15"
+                                : "bg-[var(--green)]/15"
                           }`}
                         >
                           {channel.type === "telegram" && (
-                            <span className="text-blue-600">
+                            <span className="text-blue-400">
                               T
                             </span>
                           )}
                           {channel.type === "email" && (
-                            <span className="text-purple-600">
+                            <span className="text-purple-300">
                               @
                             </span>
                           )}
                           {channel.type === "whatsapp" && (
-                            <span className="text-green-600">
+                            <span className="text-[var(--green)]">
                               W
                             </span>
                           )}
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <p className="font-medium capitalize">{channel.type}</p>
-                          <p className="text-sm text-[var(--text-2)]">
+                          <p className="text-sm text-[var(--text-2)] break-words">
                             {channel.destination}
                           </p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="grid grid-cols-3 sm:flex items-center gap-2">
                         <span
-                          className={`text-xs px-2 py-0.5 rounded ${
+                          className={`col-span-3 justify-self-start text-xs px-2 py-0.5 rounded ${
                             channel.active
                               ? "bg-[var(--green)]/10 text-[var(--green)]"
                               : "bg-[var(--surface-2)] text-[var(--text-2)]"
@@ -2008,9 +2048,9 @@ function DashboardContent() {
                         </span>
                         <button
                           onClick={() => handleToggleChannel(channel.id, channel.active)}
-                          className={`px-3 py-1 text-xs rounded font-medium transition-colors ${
+                          className={`min-h-11 sm:min-h-0 px-3 py-1 text-sm sm:text-xs rounded-full font-medium transition-colors ${
                             channel.active
-                              ? "bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-[var(--text-2)]"
+                              ? "bg-[var(--surface-3)] hover:bg-[var(--border)] text-[var(--text)]"
                               : "bg-[var(--green)]/10 hover:bg-[var(--green)]/20 text-[var(--green)]"
                           }`}
                         >
@@ -2018,13 +2058,13 @@ function DashboardContent() {
                         </button>
                         <button
                           onClick={() => setEditingChannel(channel)}
-                          className="px-3 py-1 text-xs bg-[var(--surface-2)] hover:bg-[var(--surface-3)] text-[var(--text-2)] rounded font-medium transition-colors"
+                          className="min-h-11 sm:min-h-0 px-3 py-1 text-sm sm:text-xs bg-[var(--surface-3)] hover:bg-[var(--border)] text-[var(--text)] rounded-full font-medium transition-colors"
                         >
                           Edit
                         </button>
                         <button
                           onClick={() => handleDeleteChannel(channel.id)}
-                          className="px-3 py-1 text-xs bg-[var(--red)]/10 hover:bg-[var(--red)]/20 text-[var(--red)] border border-[var(--red)]/20 rounded font-medium transition-colors"
+                          className="min-h-11 sm:min-h-0 px-3 py-1 text-sm sm:text-xs bg-[var(--red)]/10 hover:bg-[var(--red)]/20 text-[var(--red)] rounded-full font-medium transition-colors"
                         >
                           Delete
                         </button>
@@ -2042,13 +2082,14 @@ function DashboardContent() {
       {activeTab === "admin" && isAuthenticated && isAdmin && (
         <div className="space-y-6">
           {/* Admin Sub-tabs */}
-          <div className="flex justify-center gap-2 border-b border-[var(--border)]">
+          <div ref={adminRowRef} className="scroll-row -mx-4 px-4 sm:mx-0 sm:px-0 flex sm:justify-center gap-1 sm:gap-2 border-b border-[var(--border)]">
             <button
               onClick={() => {
                 setAdminSubTab("overview");
                 router.push("/dashboard?tab=admin&adminTab=overview", { scroll: false });
               }}
-              className={`px-4 py-2 font-medium text-sm transition-colors border-b-2 -mb-px cursor-pointer ${
+              aria-current={adminSubTab === "overview" ? "page" : undefined}
+              className={`shrink-0 whitespace-nowrap min-h-11 sm:min-h-0 px-3 sm:px-4 py-2 font-medium text-sm transition-colors border-b-2 cursor-pointer ${
                 adminSubTab === "overview"
                   ? "border-[var(--green)] text-[var(--green)]"
                   : "border-transparent text-[var(--text-3)] hover:text-[var(--text-2)]"
@@ -2061,7 +2102,8 @@ function DashboardContent() {
                 setAdminSubTab("users");
                 router.push("/dashboard?tab=admin&adminTab=users", { scroll: false });
               }}
-              className={`px-4 py-2 font-medium text-sm transition-colors border-b-2 -mb-px cursor-pointer ${
+              aria-current={adminSubTab === "users" ? "page" : undefined}
+              className={`shrink-0 whitespace-nowrap min-h-11 sm:min-h-0 px-3 sm:px-4 py-2 font-medium text-sm transition-colors border-b-2 cursor-pointer ${
                 adminSubTab === "users"
                   ? "border-[var(--green)] text-[var(--green)]"
                   : "border-transparent text-[var(--text-3)] hover:text-[var(--text-2)]"
@@ -2074,7 +2116,8 @@ function DashboardContent() {
                 setAdminSubTab("requests");
                 router.push("/dashboard?tab=admin&adminTab=requests", { scroll: false });
               }}
-              className={`px-4 py-2 font-medium text-sm transition-colors border-b-2 -mb-px cursor-pointer ${
+              aria-current={adminSubTab === "requests" ? "page" : undefined}
+              className={`shrink-0 whitespace-nowrap min-h-11 sm:min-h-0 px-3 sm:px-4 py-2 font-medium text-sm transition-colors border-b-2 cursor-pointer ${
                 adminSubTab === "requests"
                   ? "border-[var(--green)] text-[var(--green)]"
                   : "border-transparent text-[var(--text-3)] hover:text-[var(--text-2)]"
@@ -2087,7 +2130,8 @@ function DashboardContent() {
                 setAdminSubTab("system");
                 router.push("/dashboard?tab=admin&adminTab=system", { scroll: false });
               }}
-              className={`px-4 py-2 font-medium text-sm transition-colors border-b-2 -mb-px cursor-pointer ${
+              aria-current={adminSubTab === "system" ? "page" : undefined}
+              className={`shrink-0 whitespace-nowrap min-h-11 sm:min-h-0 px-3 sm:px-4 py-2 font-medium text-sm transition-colors border-b-2 cursor-pointer ${
                 adminSubTab === "system"
                   ? "border-[var(--green)] text-[var(--green)]"
                   : "border-transparent text-[var(--text-3)] hover:text-[var(--text-2)]"
@@ -2100,7 +2144,8 @@ function DashboardContent() {
                 setAdminSubTab("database");
                 router.push("/dashboard?tab=admin&adminTab=database", { scroll: false });
               }}
-              className={`px-4 py-2 font-medium text-sm transition-colors border-b-2 -mb-px cursor-pointer ${
+              aria-current={adminSubTab === "database" ? "page" : undefined}
+              className={`shrink-0 whitespace-nowrap min-h-11 sm:min-h-0 px-3 sm:px-4 py-2 font-medium text-sm transition-colors border-b-2 cursor-pointer ${
                 adminSubTab === "database"
                   ? "border-[var(--green)] text-[var(--green)]"
                   : "border-transparent text-[var(--text-3)] hover:text-[var(--text-2)]"
@@ -2421,12 +2466,12 @@ function WatchFormModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-      <div className="bg-[var(--surface-2)] rounded-xl max-w-5xl w-full max-h-[90vh] overflow-y-auto shadow-xl">
-        <div className="p-6 border-b border-[var(--border)]">
+    <div role="dialog" aria-modal="true" aria-label={watch ? "Edit watch" : "Create new watch"} className="fixed inset-0 bg-black/70 flex items-end sm:items-center justify-center z-50 sm:p-4">
+      <div className="bg-[var(--surface)] rounded-t-2xl sm:rounded-xl max-w-5xl w-full max-h-[94dvh] sm:max-h-[90vh] overflow-y-auto overscroll-contain shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
+        <div className="px-4 py-4 sm:p-6 border-b border-[var(--border)]">
           <div className="flex items-start justify-between">
             <div>
-              <h2 className="text-2xl font-semibold">
+              <h2 className="text-xl sm:text-2xl font-bold">
                 {watch ? "Edit Watch" : "Create New Watch"}
               </h2>
               {!watch && (
@@ -2437,7 +2482,8 @@ function WatchFormModal({
             </div>
             <button
               onClick={onClose}
-              className="text-[var(--text-3)] hover:text-[var(--text-2)]"
+              aria-label="Close"
+              className="grid place-items-center w-11 h-11 -m-2 shrink-0 rounded-full text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--surface-3)] cursor-pointer"
               disabled={submitting}
             >
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2446,7 +2492,7 @@ function WatchFormModal({
             </button>
           </div>
         </div>
-        <form onSubmit={handleSubmit} className="p-6 space-y-6">
+        <form onSubmit={handleSubmit} className="px-4 pt-5 sm:p-6 space-y-6">
           {/* Venue Selection - Enhanced with chips */}
           <div>
             <label className="block text-sm font-medium mb-2">
@@ -2468,7 +2514,8 @@ function WatchFormModal({
                         <button
                           type="button"
                           onClick={() => removeVenue(slug)}
-                          className="ml-1 hover:text-green-600"
+                          aria-label={`Remove ${venue?.name}`}
+                          className="grid place-items-center w-9 h-9 -my-1 -mr-2 sm:w-auto sm:h-auto sm:m-0 sm:ml-1 hover:text-[var(--text)]"
                         >
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -2492,8 +2539,8 @@ function WatchFormModal({
                   watch 
                     ? 'bg-[var(--surface-2)] border-[var(--border)] cursor-not-allowed opacity-60'
                     : selectedVenues.length > 0
-                    ? 'bg-[var(--green-dim)] border-[var(--green-border)] hover:bg-[rgba(34,197,94,0.18)] hover:border-[var(--green)] cursor-pointer'
-                    : 'bg-[var(--surface)] border-[var(--border)] hover:border-[var(--green)]/50 cursor-pointer'
+                    ? 'bg-[var(--surface-2)] border-[var(--green-border)] hover:border-[var(--green)] cursor-pointer'
+                    : 'bg-[var(--surface-2)] border-[var(--border)] hover:border-[var(--text-3)] cursor-pointer'
                 }`}
                 disabled={!!watch}
               >
@@ -2539,6 +2586,7 @@ function WatchFormModal({
                     <div className="p-2 border-b">
                       <input
                         type="text"
+                        aria-label="Search venues"
                         placeholder="Search venues..."
                         value={venueSearch}
                         onChange={(e) => setVenueSearch(e.target.value)}
@@ -2551,7 +2599,7 @@ function WatchFormModal({
                       <div className="p-2">
                         {/* Select All Checkbox */}
                         <label
-                          className="flex items-center gap-2 p-2 rounded hover:bg-[var(--surface)] cursor-pointer border-b border-[var(--border)] mb-1"
+                          className="flex items-center gap-3 px-2 min-h-11 sm:min-h-9 rounded hover:bg-[var(--surface-3)] cursor-pointer border-b border-[var(--border)] mb-1"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <input
@@ -2571,7 +2619,7 @@ function WatchFormModal({
                                 setSelectedVenues(selectedVenues.filter(v => !filteredVenues.some(fv => fv.slug === v)));
                               }
                             }}
-                            className="w-4 h-4 text-green-600 border-[var(--border)] rounded focus:ring-green-500"
+                            className="w-5 h-5 sm:w-4 sm:h-4 text-green-600 border-[var(--border)] rounded focus:ring-green-500"
                           />
                           <span className="text-sm font-medium text-[var(--text)]">
                             {venueSearch ? `All (${filteredVenues.length})` : "All Venues"}
@@ -2588,7 +2636,7 @@ function WatchFormModal({
                             return (
                               <label
                                 key={venue.slug}
-                                className="flex items-center gap-2 p-2 rounded hover:bg-[var(--surface)] cursor-pointer"
+                                className="flex items-center gap-3 px-2 min-h-11 sm:min-h-9 rounded hover:bg-[var(--surface-3)] cursor-pointer"
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 <input
@@ -2601,7 +2649,7 @@ function WatchFormModal({
                                       setSelectedVenues(selectedVenues.filter(v => v !== venue.slug));
                                     }
                                   }}
-                                  className="w-4 h-4 text-green-600 border-[var(--border)] rounded focus:ring-green-500"
+                                  className="w-5 h-5 sm:w-4 sm:h-4 text-green-600 border-[var(--border)] rounded focus:ring-green-500"
                                 />
                                 <span className="text-sm text-[var(--text)]">
                                   {venue.name}
@@ -2630,28 +2678,28 @@ function WatchFormModal({
               <button
                 type="button"
                 onClick={() => applyPreset('evening')}
-                className="px-3 py-1.5 text-sm border border-[var(--border)] rounded-lg hover:bg-[var(--surface)] transition-colors"
+                className="min-h-11 sm:min-h-0 px-4 sm:px-3 py-1.5 text-sm bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] transition-colors"
               >
                 🌆 Evening (6pm-10pm)
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset('morning')}
-                className="px-3 py-1.5 text-sm border border-[var(--border)] rounded-lg hover:bg-[var(--surface)] transition-colors"
+                className="min-h-11 sm:min-h-0 px-4 sm:px-3 py-1.5 text-sm bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] transition-colors"
               >
                 🌅 Morning (7am-12pm)
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset('afternoon')}
-                className="px-3 py-1.5 text-sm border border-[var(--border)] rounded-lg hover:bg-[var(--surface)] transition-colors"
+                className="min-h-11 sm:min-h-0 px-4 sm:px-3 py-1.5 text-sm bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] transition-colors"
               >
                 ☀️ Afternoon (12pm-5pm)
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset('all-day')}
-                className="px-3 py-1.5 text-sm border border-[var(--border)] rounded-lg hover:bg-[var(--surface)] transition-colors"
+                className="min-h-11 sm:min-h-0 px-4 sm:px-3 py-1.5 text-sm bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] transition-colors"
               >
                 🕐 All Day
               </button>
@@ -2672,7 +2720,7 @@ function WatchFormModal({
                     : ['6pm', '7pm', '8pm'];
                   applyToDays(WEEKDAYS, mostCommonTimes);
                 }}
-                className="px-3 py-1.5 text-sm bg-blue-50 text-blue-700 border border-blue-300 rounded-lg hover:bg-blue-100 transition-colors"
+                className="min-h-11 sm:min-h-0 px-4 sm:px-3 py-1.5 text-sm bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] transition-colors"
               >
                 Apply to Weekdays
               </button>
@@ -2686,14 +2734,14 @@ function WatchFormModal({
                     : ['9am', '10am', '11am', '12pm', '1pm', '2pm'];
                   applyToDays(WEEKENDS, mostCommonTimes);
                 }}
-                className="px-3 py-1.5 text-sm bg-purple-50 text-purple-700 border border-purple-300 rounded-lg hover:bg-purple-100 transition-colors"
+                className="min-h-11 sm:min-h-0 px-4 sm:px-3 py-1.5 text-sm bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] transition-colors"
               >
                 Apply to Weekends
               </button>
               <button
                 type="button"
                 onClick={() => clearDays(DAYS)}
-                className="px-3 py-1.5 text-sm bg-red-50 text-red-700 border border-red-300 rounded-lg hover:bg-red-100 transition-colors"
+                className="min-h-11 sm:min-h-0 px-4 sm:px-3 py-1.5 text-sm bg-[var(--red)]/10 text-[var(--red)] rounded-full hover:bg-[var(--red)]/20 transition-colors"
               >
                 Clear All Days
               </button>
@@ -2702,18 +2750,19 @@ function WatchFormModal({
 
           {/* Day Time Selectors - Tabbed Interface */}
           <div>
-            <div className="flex items-center justify-between mb-4">
-              <label className="block text-sm font-medium">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
+              <span className="block text-sm font-medium">
                 Select times for each day
-              </label>
+              </span>
               {/* Day View Tabs */}
-              <div className="flex gap-1 bg-[var(--surface-2)] p-1 rounded-lg">
+              <div className="grid grid-cols-3 sm:flex gap-1 bg-[var(--surface-2)] p-1 rounded-full">
                 <button
                   type="button"
                   onClick={() => setDayViewTab('all')}
-                  className={`px-3 py-1.5 text-xs font-medium rounded transition-colors ${
+                  aria-pressed={dayViewTab === 'all'}
+                  className={`min-h-10 sm:min-h-0 px-3 py-1.5 text-sm sm:text-xs font-medium rounded-full transition-colors ${
                     dayViewTab === 'all'
-                      ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm'
+                      ? 'bg-[var(--border)] text-[var(--text)]'
                       : 'text-[var(--text-2)] hover:text-[var(--text)]'
                   }`}
                 >
@@ -2722,9 +2771,10 @@ function WatchFormModal({
                 <button
                   type="button"
                   onClick={() => setDayViewTab('weekdays')}
-                  className={`px-3 py-1.5 text-xs font-medium rounded transition-colors ${
+                  aria-pressed={dayViewTab === 'weekdays'}
+                  className={`min-h-10 sm:min-h-0 px-3 py-1.5 text-sm sm:text-xs font-medium rounded-full transition-colors ${
                     dayViewTab === 'weekdays'
-                      ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm'
+                      ? 'bg-[var(--border)] text-[var(--text)]'
                       : 'text-[var(--text-2)] hover:text-[var(--text)]'
                   }`}
                 >
@@ -2733,9 +2783,10 @@ function WatchFormModal({
                 <button
                   type="button"
                   onClick={() => setDayViewTab('weekends')}
-                  className={`px-3 py-1.5 text-xs font-medium rounded transition-colors ${
+                  aria-pressed={dayViewTab === 'weekends'}
+                  className={`min-h-10 sm:min-h-0 px-3 py-1.5 text-sm sm:text-xs font-medium rounded-full transition-colors ${
                     dayViewTab === 'weekends'
-                      ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm'
+                      ? 'bg-[var(--border)] text-[var(--text)]'
                       : 'text-[var(--text-2)] hover:text-[var(--text)]'
                   }`}
                 >
@@ -2750,10 +2801,10 @@ function WatchFormModal({
                 const selectedCount = dayTimes[day].length;
                 const isEnabled = enabledDays.has(day);
                 return (
-                  <div key={day} className={`border-2 rounded-lg p-4 transition-all ${
+                  <div key={day} className={`rounded-xl p-3 sm:p-4 transition-colors ${
                     isEnabled 
-                      ? 'bg-[var(--surface)] hover:border-green-400' 
-                      : 'bg-[var(--surface)] border-[var(--border)] opacity-60'
+                      ? 'bg-[var(--surface-2)]' 
+                      : 'bg-[var(--surface-2)]/50'
                   }`}>
                     {/* Day Header with Toggle */}
                     <div className="flex items-center justify-between mb-3 pb-2 border-b">
@@ -2762,15 +2813,18 @@ function WatchFormModal({
                         <button
                           type="button"
                           onClick={() => toggleDay(day)}
-                          className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:outline-none focus:border-[var(--green)] focus:ring-1 focus:ring-[var(--green-border)]  ${
+                          role="switch"
+                          aria-checked={isEnabled}
+                          aria-label={DAY_LABELS[day]}
+                          className={`relative inline-flex h-7 w-12 sm:h-6 sm:w-11 shrink-0 cursor-pointer before:absolute before:-inset-2 items-center rounded-full transition-colors focus:outline-none focus:outline-none focus:border-[var(--green)] focus:ring-1 focus:ring-[var(--green-border)]  ${
                             isEnabled
                               ? 'bg-[var(--green)]'
-                              : 'bg-[var(--surface-3)]'
+                              : 'bg-[var(--border)]'
                           }`}
                         >
                           <span
-                            className={`inline-block h-4 w-4 transform rounded-full bg-[var(--surface)] transition-transform ${
-                              isEnabled ? 'translate-x-6' : 'translate-x-1'
+                            className={`inline-block h-4 w-4 transform rounded-full transition-transform ${
+                              isEnabled ? 'translate-x-7 sm:translate-x-6 bg-white' : 'translate-x-1 bg-[var(--text-2)]'
                             }`}
                           />
                         </button>
@@ -2789,7 +2843,7 @@ function WatchFormModal({
                         <button
                           type="button"
                           onClick={() => setDayTimes(prev => ({ ...prev, [day]: [] }))}
-                          className="text-xs text-red-600 hover:text-red-700 px-2 py-1 rounded hover:bg-red-50 transition-colors"
+                          className="min-h-10 sm:min-h-0 text-xs text-[var(--red)] px-3 sm:px-2 py-1 rounded-full hover:bg-[var(--red)]/10 transition-colors"
                         >
                           Clear
                         </button>
@@ -2804,21 +2858,21 @@ function WatchFormModal({
                           <button
                             type="button"
                             onClick={() => selectTimeRange(day, '6pm', '10pm')}
-                            className="px-2 py-1 text-xs border border-[var(--border)] rounded hover:bg-[var(--surface)] transition-colors"
+                            className="min-h-10 sm:min-h-0 px-3 sm:px-2 py-1 text-xs bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] transition-colors"
                           >
                             + Evening
                           </button>
                           <button
                             type="button"
                             onClick={() => selectTimeRange(day, '7am', '12pm')}
-                            className="px-2 py-1 text-xs border border-[var(--border)] rounded hover:bg-[var(--surface)] transition-colors"
+                            className="min-h-10 sm:min-h-0 px-3 sm:px-2 py-1 text-xs bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] transition-colors"
                           >
                             + Morning
                           </button>
                           <button
                             type="button"
                             onClick={() => selectTimeRange(day, '12pm', '5pm')}
-                            className="px-2 py-1 text-xs border border-[var(--border)] rounded hover:bg-[var(--surface)] transition-colors"
+                            className="min-h-10 sm:min-h-0 px-3 sm:px-2 py-1 text-xs bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] transition-colors"
                           >
                             + Afternoon
                           </button>
@@ -2831,10 +2885,12 @@ function WatchFormModal({
                               key={time}
                               type="button"
                               onClick={() => toggleTime(day, time)}
-                              className={`p-1.5 rounded text-xs font-medium border-2 transition-all cursor-pointer ${
+                              aria-pressed={dayTimes[day].includes(time)}
+                              aria-label={`${DAY_LABELS[day]} ${time}`}
+                              className={`min-h-11 sm:min-h-0 p-1.5 rounded-lg text-sm sm:text-xs font-medium transition-colors cursor-pointer ${
                                 dayTimes[day].includes(time)
-                                  ? "bg-[var(--green)] text-black border-[var(--green)] shadow-sm"
-                                  : "bg-[var(--surface)] border-[var(--border)] hover:bg-[var(--green-dim)] hover:border-[var(--green-border)]"
+                                  ? "bg-[var(--green)] text-black"
+                                  : "bg-[var(--surface-3)] hover:bg-[var(--border)]"
                               }`}
                             >
                               {time}
@@ -2850,7 +2906,7 @@ function WatchFormModal({
                       </>
                     )}
                     {!isEnabled && (
-                      <p className="text-xs text-[var(--text-3)] italic text-center py-2">
+                      <p className="text-xs text-[var(--text-3)] py-1">
                         Toggle to enable this day
                       </p>
                     )}
@@ -2861,12 +2917,12 @@ function WatchFormModal({
           </div>
 
           {/* Summary */}
-          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+          <div className="bg-[var(--surface-2)] rounded-xl p-4">
             <div className="flex items-start gap-2">
-              <svg className="w-5 h-5 text-blue-600 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-5 h-5 text-[var(--text-2)] mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
-              <div className="text-sm text-blue-800">
+              <div className="text-sm text-[var(--text-2)]">
                 <p className="font-medium mb-1">Summary</p>
                 <p>
                   {selectedVenues.length === 0 ? (
@@ -2886,18 +2942,18 @@ function WatchFormModal({
           </div>
 
           {/* Form Actions */}
-          <div className="flex gap-3 justify-end pt-4 border-t">
+          <div className="sticky bottom-0 -mx-4 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-[var(--surface)] sm:static sm:mx-0 sm:px-0 sm:pt-4 sm:pb-0 flex gap-3 justify-end border-t">
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2.5 border-2 border-[var(--border)] rounded-lg hover:bg-[var(--surface)] font-medium transition-colors"
+              className="flex-1 sm:flex-none min-h-12 sm:min-h-0 px-5 py-2.5 bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] font-medium transition-colors"
               disabled={submitting}
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 bg-[var(--green)] text-black rounded-lg hover:bg-green-400 disabled:opacity-50 font-medium shadow-md hover:shadow-lg transition-all disabled:cursor-not-allowed"
+              className="flex-1 sm:flex-none min-h-12 sm:min-h-0 px-5 py-2.5 bg-[var(--green)] text-black rounded-full hover:bg-green-400 disabled:opacity-50 font-bold transition-colors disabled:cursor-not-allowed"
               disabled={submitting || selectedVenues.length === 0}
             >
               {submitting ? (
@@ -3082,19 +3138,20 @@ function BulkEditWatchModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-      <div className="bg-[var(--surface-2)] rounded-xl max-w-5xl w-full max-h-[90vh] overflow-y-auto shadow-xl">
-        <div className="p-6 border-b border-[var(--border)]">
+    <div role="dialog" aria-modal="true" aria-label={"Bulk edit watches"} className="fixed inset-0 bg-black/70 flex items-end sm:items-center justify-center z-50 sm:p-4">
+      <div className="bg-[var(--surface)] rounded-t-2xl sm:rounded-xl max-w-5xl w-full max-h-[94dvh] sm:max-h-[90vh] overflow-y-auto overscroll-contain shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
+        <div className="px-4 py-4 sm:p-6 border-b border-[var(--border)]">
           <div className="flex items-start justify-between">
             <div>
-              <h2 className="text-2xl font-semibold">Bulk Edit Watches</h2>
+              <h2 className="text-xl sm:text-2xl font-bold">Bulk Edit Watches</h2>
               <p className="mt-1 text-sm text-[var(--text-2)]">
                 Apply the same time preferences to {selectedCount} selected watch{selectedCount > 1 ? 'es' : ''}
               </p>
             </div>
             <button
               onClick={onClose}
-              className="text-[var(--text-3)] hover:text-[var(--text-2)]"
+              aria-label="Close"
+              className="grid place-items-center w-11 h-11 -m-2 shrink-0 rounded-full text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--surface-3)] cursor-pointer"
               disabled={submitting}
             >
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -3103,7 +3160,7 @@ function BulkEditWatchModal({
             </button>
           </div>
         </div>
-        <form onSubmit={handleSubmit} className="p-6 space-y-6">
+        <form onSubmit={handleSubmit} className="px-4 pt-5 sm:p-6 space-y-6">
           {/* Quick Presets */}
           <div>
             <label className="block text-sm font-medium mb-2">Quick Presets</label>
@@ -3111,28 +3168,28 @@ function BulkEditWatchModal({
               <button
                 type="button"
                 onClick={() => applyPreset('evening')}
-                className="px-3 py-1.5 text-sm border border-[var(--border)] rounded-lg hover:bg-[var(--surface)] transition-colors"
+                className="min-h-11 sm:min-h-0 px-4 sm:px-3 py-1.5 text-sm bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] transition-colors"
               >
                 🌆 Evening (6pm-10pm)
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset('morning')}
-                className="px-3 py-1.5 text-sm border border-[var(--border)] rounded-lg hover:bg-[var(--surface)] transition-colors"
+                className="min-h-11 sm:min-h-0 px-4 sm:px-3 py-1.5 text-sm bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] transition-colors"
               >
                 🌅 Morning (7am-12pm)
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset('afternoon')}
-                className="px-3 py-1.5 text-sm border border-[var(--border)] rounded-lg hover:bg-[var(--surface)] transition-colors"
+                className="min-h-11 sm:min-h-0 px-4 sm:px-3 py-1.5 text-sm bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] transition-colors"
               >
                 ☀️ Afternoon (12pm-5pm)
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset('all-day')}
-                className="px-3 py-1.5 text-sm border border-[var(--border)] rounded-lg hover:bg-[var(--surface)] transition-colors"
+                className="min-h-11 sm:min-h-0 px-4 sm:px-3 py-1.5 text-sm bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] transition-colors"
               >
                 🕐 All Day
               </button>
@@ -3153,7 +3210,7 @@ function BulkEditWatchModal({
                     : ['6pm', '7pm', '8pm'];
                   applyToDays(WEEKDAYS, mostCommonTimes);
                 }}
-                className="px-3 py-1.5 text-sm bg-blue-50 text-blue-700 border border-blue-300 rounded-lg hover:bg-blue-100 transition-colors"
+                className="min-h-11 sm:min-h-0 px-4 sm:px-3 py-1.5 text-sm bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] transition-colors"
               >
                 Apply to Weekdays
               </button>
@@ -3167,14 +3224,14 @@ function BulkEditWatchModal({
                     : ['9am', '10am', '11am', '12pm', '1pm', '2pm'];
                   applyToDays(WEEKENDS, mostCommonTimes);
                 }}
-                className="px-3 py-1.5 text-sm bg-purple-50 text-purple-700 border border-purple-300 rounded-lg hover:bg-purple-100 transition-colors"
+                className="min-h-11 sm:min-h-0 px-4 sm:px-3 py-1.5 text-sm bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] transition-colors"
               >
                 Apply to Weekends
               </button>
               <button
                 type="button"
                 onClick={() => clearDays(DAYS)}
-                className="px-3 py-1.5 text-sm bg-red-50 text-red-700 border border-red-300 rounded-lg hover:bg-red-100 transition-colors"
+                className="min-h-11 sm:min-h-0 px-4 sm:px-3 py-1.5 text-sm bg-[var(--red)]/10 text-[var(--red)] rounded-full hover:bg-[var(--red)]/20 transition-colors"
               >
                 Clear All Days
               </button>
@@ -3183,17 +3240,18 @@ function BulkEditWatchModal({
 
           {/* Day Time Selectors - Tabbed Interface */}
           <div>
-            <div className="flex items-center justify-between mb-4">
-              <label className="block text-sm font-medium">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
+              <span className="block text-sm font-medium">
                 Select times for each day
-              </label>
-              <div className="flex gap-1 bg-[var(--surface-2)] p-1 rounded-lg">
+              </span>
+              <div className="grid grid-cols-3 sm:flex gap-1 bg-[var(--surface-2)] p-1 rounded-full">
                 <button
                   type="button"
                   onClick={() => setDayViewTab('all')}
-                  className={`px-3 py-1.5 text-xs font-medium rounded transition-colors ${
+                  aria-pressed={dayViewTab === 'all'}
+                  className={`min-h-10 sm:min-h-0 px-3 py-1.5 text-sm sm:text-xs font-medium rounded-full transition-colors ${
                     dayViewTab === 'all'
-                      ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm'
+                      ? 'bg-[var(--border)] text-[var(--text)]'
                       : 'text-[var(--text-2)] hover:text-[var(--text)]'
                   }`}
                 >
@@ -3202,9 +3260,10 @@ function BulkEditWatchModal({
                 <button
                   type="button"
                   onClick={() => setDayViewTab('weekdays')}
-                  className={`px-3 py-1.5 text-xs font-medium rounded transition-colors ${
+                  aria-pressed={dayViewTab === 'weekdays'}
+                  className={`min-h-10 sm:min-h-0 px-3 py-1.5 text-sm sm:text-xs font-medium rounded-full transition-colors ${
                     dayViewTab === 'weekdays'
-                      ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm'
+                      ? 'bg-[var(--border)] text-[var(--text)]'
                       : 'text-[var(--text-2)] hover:text-[var(--text)]'
                   }`}
                 >
@@ -3213,9 +3272,10 @@ function BulkEditWatchModal({
                 <button
                   type="button"
                   onClick={() => setDayViewTab('weekends')}
-                  className={`px-3 py-1.5 text-xs font-medium rounded transition-colors ${
+                  aria-pressed={dayViewTab === 'weekends'}
+                  className={`min-h-10 sm:min-h-0 px-3 py-1.5 text-sm sm:text-xs font-medium rounded-full transition-colors ${
                     dayViewTab === 'weekends'
-                      ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm'
+                      ? 'bg-[var(--border)] text-[var(--text)]'
                       : 'text-[var(--text-2)] hover:text-[var(--text)]'
                   }`}
                 >
@@ -3228,7 +3288,7 @@ function BulkEditWatchModal({
               {getDaysToDisplay().map((day) => {
                 const selectedCount = dayTimes[day].length;
                 return (
-                  <div key={day} className="border-2 rounded-lg p-4 bg-[var(--surface)] transition-all hover:border-green-400">
+                  <div key={day} className="rounded-xl p-3 sm:p-4 bg-[var(--surface-2)]">
                     <div className="flex items-center justify-between mb-3 pb-2 border-b">
                       <div className="flex items-center gap-2">
                         <h3 className="text-sm font-semibold">{DAY_LABELS[day]}</h3>
@@ -3242,7 +3302,7 @@ function BulkEditWatchModal({
                         <button
                           type="button"
                           onClick={() => setDayTimes(prev => ({ ...prev, [day]: [] }))}
-                          className="text-xs text-red-600 hover:text-red-700 px-2 py-1 rounded hover:bg-red-50 transition-colors"
+                          className="min-h-10 sm:min-h-0 text-xs text-[var(--red)] px-3 sm:px-2 py-1 rounded-full hover:bg-[var(--red)]/10 transition-colors"
                         >
                           Clear
                         </button>
@@ -3253,21 +3313,21 @@ function BulkEditWatchModal({
                       <button
                         type="button"
                         onClick={() => selectTimeRange(day, '6pm', '10pm')}
-                        className="px-2 py-1 text-xs border border-[var(--border)] rounded hover:bg-[var(--surface)] transition-colors"
+                        className="min-h-10 sm:min-h-0 px-3 sm:px-2 py-1 text-xs bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] transition-colors"
                       >
                         + Evening
                       </button>
                       <button
                         type="button"
                         onClick={() => selectTimeRange(day, '7am', '12pm')}
-                        className="px-2 py-1 text-xs border border-[var(--border)] rounded hover:bg-[var(--surface)] transition-colors"
+                        className="min-h-10 sm:min-h-0 px-3 sm:px-2 py-1 text-xs bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] transition-colors"
                       >
                         + Morning
                       </button>
                       <button
                         type="button"
                         onClick={() => selectTimeRange(day, '12pm', '5pm')}
-                        className="px-2 py-1 text-xs border border-[var(--border)] rounded hover:bg-[var(--surface)] transition-colors"
+                        className="min-h-10 sm:min-h-0 px-3 sm:px-2 py-1 text-xs bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] transition-colors"
                       >
                         + Afternoon
                       </button>
@@ -3279,10 +3339,12 @@ function BulkEditWatchModal({
                           key={time}
                           type="button"
                           onClick={() => toggleTime(day, time)}
-                          className={`p-1.5 rounded text-xs font-medium border-2 transition-all cursor-pointer ${
+                          aria-pressed={dayTimes[day].includes(time)}
+                              aria-label={`${DAY_LABELS[day]} ${time}`}
+                              className={`min-h-11 sm:min-h-0 p-1.5 rounded-lg text-sm sm:text-xs font-medium transition-colors cursor-pointer ${
                             dayTimes[day].includes(time)
-                              ? "bg-[var(--green)] text-black border-[var(--green)] shadow-sm"
-                              : "bg-[var(--surface)] border-[var(--border)] hover:bg-[var(--green-dim)] hover:border-[var(--green-border)]"
+                              ? "bg-[var(--green)] text-black"
+                              : "bg-[var(--surface-3)] hover:bg-[var(--border)]"
                           }`}
                         >
                           {time}
@@ -3302,18 +3364,18 @@ function BulkEditWatchModal({
           </div>
 
           {/* Form Actions */}
-          <div className="flex gap-3 justify-end pt-4 border-t">
+          <div className="sticky bottom-0 -mx-4 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-[var(--surface)] sm:static sm:mx-0 sm:px-0 sm:pt-4 sm:pb-0 flex gap-3 justify-end border-t">
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2.5 border-2 border-[var(--border)] rounded-lg hover:bg-[var(--surface)] font-medium transition-colors"
+              className="flex-1 sm:flex-none min-h-12 sm:min-h-0 px-5 py-2.5 bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] font-medium transition-colors"
               disabled={submitting}
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 bg-[var(--green)] text-black rounded-lg hover:bg-green-400 disabled:opacity-50 font-medium shadow-md hover:shadow-lg transition-all disabled:cursor-not-allowed"
+              className="flex-1 sm:flex-none min-h-12 sm:min-h-0 px-5 py-2.5 bg-[var(--green)] text-black rounded-full hover:bg-green-400 disabled:opacity-50 font-bold transition-colors disabled:cursor-not-allowed"
               disabled={submitting}
             >
               {submitting ? (
@@ -3369,18 +3431,19 @@ function ChannelFormModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-      <div className="bg-[var(--surface-2)] rounded-xl max-w-md w-full">
-        <div className="p-6 border-b border-[var(--border)]">
+    <div role="dialog" aria-modal="true" aria-label={channel ? "Edit channel" : "Add notification channel"} className="fixed inset-0 bg-black/70 flex items-end sm:items-center justify-center z-50 sm:p-4">
+      <div className="bg-[var(--surface)] rounded-t-2xl sm:rounded-xl max-w-md w-full max-h-[94dvh] sm:max-h-[90vh] overflow-y-auto overscroll-contain shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
+        <div className="px-4 py-4 sm:p-6 border-b border-[var(--border)]">
           <h2 className="text-xl font-semibold">
             {channel ? "Edit Channel" : "Add Notification Channel"}
           </h2>
         </div>
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="px-4 pt-5 sm:p-6 space-y-4">
           {/* Channel Type */}
           <div>
-            <label className="block text-sm font-medium mb-2">Channel Type</label>
+            <label htmlFor="channel-type" className="block text-sm font-medium mb-2">Channel Type</label>
             <select
+              id="channel-type"
               value={type}
               onChange={(e) => {
                 setType(e.target.value);
@@ -3388,7 +3451,7 @@ function ChannelFormModal({
                   setDestination(userEmail);
                 }
               }}
-              className="w-full p-2 border rounded-lg bg-[var(--surface)]"
+              className="w-full min-h-11 px-3 py-2 border rounded-lg bg-[var(--surface-2)]"
               disabled={!!channel}
             >
               <option value="email">Email</option>
@@ -3398,7 +3461,7 @@ function ChannelFormModal({
 
           {/* Destination */}
           <div>
-            <label className="block text-sm font-medium mb-2">
+            <label htmlFor="channel-destination" className="block text-sm font-medium mb-2">
               {type === "email"
                 ? "Email Address"
                 : type === "telegram"
@@ -3406,7 +3469,10 @@ function ChannelFormModal({
                   : "WhatsApp Number"}
             </label>
             <input
+              id="channel-destination"
               type="text"
+              inputMode={type === "email" ? "email" : "text"}
+              autoComplete="off"
               value={destination}
               onChange={(e) => setDestination(e.target.value)}
               placeholder={
@@ -3416,21 +3482,21 @@ function ChannelFormModal({
                     ? "123456789"
                     : "+1234567890"
               }
-              className="w-full p-2 border rounded-lg bg-[var(--surface)]"
+              className="w-full min-h-11 px-3 py-2 border rounded-lg bg-[var(--surface-2)]"
               required
             />
             {type === "telegram" && (
-              <div className="mt-2 space-y-2 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-                <p className="text-xs font-medium text-blue-900 mb-2">
+              <div className="mt-2 space-y-2 p-3 bg-[var(--surface-2)] rounded-lg">
+                <p className="text-xs font-medium text-[var(--text)] mb-2">
                   How to get your Telegram Chat ID:
                 </p>
-                <ol className="text-xs text-blue-800 space-y-1.5 list-decimal list-inside">
+                <ol className="text-xs text-[var(--text-2)] space-y-1.5 list-decimal list-inside">
                   <li>
                     <a
                       href="https://t.me/MvgMonitorBot"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-blue-600 hover:underline font-medium"
+                      className="text-[var(--blue)] hover:underline font-medium"
                     >
                       Click here to open @MvgMonitorBot
                     </a>
@@ -3443,7 +3509,7 @@ function ChannelFormModal({
                   href="https://t.me/MvgMonitorBot"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-block mt-2 px-4 py-2 text-sm bg-blue-500 text-white rounded hover:bg-blue-700 transition-colors font-medium"
+                  className="inline-flex items-center mt-2 min-h-11 sm:min-h-0 px-4 py-2 text-sm bg-[var(--surface-3)] text-[var(--text)] rounded-full hover:bg-[var(--border)] transition-colors font-medium"
                 >
                   Open @MvgMonitorBot
                 </a>
@@ -3452,18 +3518,18 @@ function ChannelFormModal({
           </div>
 
           {/* Form Actions */}
-          <div className="flex gap-3 justify-end pt-4 border-t">
+          <div className="sticky bottom-0 -mx-4 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-[var(--surface)] sm:static sm:mx-0 sm:px-0 sm:pt-4 sm:pb-0 flex gap-3 justify-end border-t">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 border border-[var(--border)] rounded-lg hover:bg-[var(--surface)]"
+              className="flex-1 sm:flex-none min-h-12 sm:min-h-0 px-5 py-2 bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] font-medium"
               disabled={submitting}
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-4 py-2 bg-[var(--green)] text-black rounded-lg hover:bg-green-400 disabled:opacity-50"
+              className="flex-1 sm:flex-none min-h-12 sm:min-h-0 px-5 py-2 bg-[var(--green)] text-black rounded-full hover:bg-green-400 disabled:opacity-50 font-bold"
               disabled={submitting}
             >
               {submitting
@@ -3514,42 +3580,42 @@ function AdminOverview({ setAdminSubTab, router }: { setAdminSubTab: (tab: "over
   return (
     <div className="space-y-6">
       {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
         <button
           onClick={() => navigateTo("users")}
-          className="bg-[var(--surface)] rounded-lg border p-4 hover:shadow-lg transition-shadow text-left cursor-pointer"
+          className="bg-[var(--surface)] rounded-xl p-4 hover:bg-[var(--surface-2)] transition-colors text-left cursor-pointer"
         >
           <div className="text-2xl font-bold mb-1">{stats?.totalUsers || 0}</div>
           <div className="text-sm text-[var(--text-2)]">Total Users</div>
           <div className="text-xs text-[var(--text-2)] mt-1">{stats?.allowedUsers || 0} allowed</div>
         </button>
-        <div className="bg-[var(--surface)] rounded-lg border p-4">
+        <div className="bg-[var(--surface)] rounded-xl p-4">
           <div className="text-2xl font-bold mb-1">{stats?.activeWatches || 0}</div>
           <div className="text-sm text-[var(--text-2)]">Active Watches</div>
           <div className="text-xs text-[var(--text-2)] mt-1">{stats?.totalWatches || 0} total</div>
         </div>
         <button
           onClick={() => navigateTo("requests")}
-          className="bg-[var(--surface)] rounded-lg border p-4 hover:shadow-lg transition-shadow text-left cursor-pointer"
+          className="bg-[var(--surface)] rounded-xl p-4 hover:bg-[var(--surface-2)] transition-colors text-left cursor-pointer"
         >
           <div className="text-2xl font-bold mb-1">{stats?.pendingRequests || 0}</div>
           <div className="text-sm text-[var(--text-2)]">Pending Requests</div>
           <div className="text-xs text-[var(--text-2)] mt-1">Awaiting approval</div>
         </button>
-        <div className="bg-[var(--surface)] rounded-lg border p-4">
+        <div className="bg-[var(--surface)] rounded-xl p-4">
           <div className="text-2xl font-bold mb-1">{stats?.totalChannels || 0}</div>
           <div className="text-sm text-[var(--text-2)]">Notification Channels</div>
           <div className="text-xs text-[var(--text-2)] mt-1">Active channels</div>
         </div>
         <button
           onClick={() => navigateTo("system")}
-          className="bg-[var(--surface)] rounded-lg border p-4 hover:shadow-lg transition-shadow text-left cursor-pointer"
+          className="bg-[var(--surface)] rounded-xl p-4 hover:bg-[var(--surface-2)] transition-colors text-left cursor-pointer"
         >
           <div className="text-2xl font-bold mb-1">{stats?.totalSlots || 0}</div>
           <div className="text-sm text-[var(--text-2)]">Total Slots</div>
           <div className="text-xs text-[var(--text-2)] mt-1">{stats?.totalVenues || 0} venues</div>
         </button>
-        <div className="bg-[var(--surface)] rounded-lg border p-4">
+        <div className="bg-[var(--surface)] rounded-xl p-4">
           <div className="text-2xl font-bold mb-1">{stats?.totalNotifications || 0}</div>
           <div className="text-sm text-[var(--text-2)]">Notifications Sent</div>
           <div className="text-xs text-[var(--text-2)] mt-1">All time</div>
@@ -3557,17 +3623,17 @@ function AdminOverview({ setAdminSubTab, router }: { setAdminSubTab: (tab: "over
       </div>
 
       {/* Recent Notifications */}
-      <div className="bg-[var(--surface)] rounded-lg border p-6">
+      <div className="bg-[var(--surface)] rounded-xl p-4 sm:p-6">
         <h2 className="text-lg font-semibold mb-4">Recent Notifications</h2>
         {recentNotifications.length > 0 ? (
           <div className="space-y-2">
             {recentNotifications.map((notification) => (
               <div
                 key={notification.id}
-                className="flex items-center justify-between py-2 border-b last:border-0"
+                className="flex items-center justify-between gap-4 py-2 border-b last:border-0"
               >
-                <span className="text-sm">{notification.slotKey}</span>
-                <span className="text-xs text-[var(--text-2)]">
+                <span className="text-sm min-w-0 break-words">{notification.slotKey}</span>
+                <span className="text-xs text-[var(--text-2)] text-right shrink-0 max-w-[45%]">
                   {new Date(notification.sentAt).toLocaleString()}
                 </span>
               </div>
@@ -3732,21 +3798,22 @@ function AdminUsers({ showMessage }: { showMessage: (type: "success" | "error", 
           placeholder="Search by email or name..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="flex-1 p-3 border border-[var(--border)] rounded-lg bg-[var(--surface)] mr-4"
+          aria-label="Search by email or name"
+          className="flex-1 min-w-0 min-h-11 px-4 py-2 border border-[var(--border)] rounded-full bg-[var(--surface-2)] mr-3 sm:mr-4"
         />
         <button
           onClick={() => setShowAddUserForm(true)}
-          className="px-4 py-3 bg-[var(--green)] text-black rounded-lg font-semibold hover:bg-green-400 transition-colors whitespace-nowrap"
+          className="min-h-11 px-5 py-2 bg-[var(--green)] text-black rounded-full font-bold hover:bg-green-400 transition-colors whitespace-nowrap"
         >
           + Add User
         </button>
       </div>
 
       {/* Users Table */}
-      <div className="bg-[var(--surface)] rounded-lg border overflow-hidden">
+      <div className="bg-[var(--surface)] rounded-xl overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead className="bg-[var(--surface)]">
+          <table className="w-full max-sm:block">
+            <thead className="max-sm:hidden">
               <tr>
                 <th className="px-4 py-3 text-left text-xs font-medium text-[var(--text-2)] uppercase">
                   User
@@ -3768,28 +3835,30 @@ function AdminUsers({ showMessage }: { showMessage: (type: "success" | "error", 
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody className="divide-y max-sm:block">
               {filteredUsers.map((user) => (
                 <Fragment key={user.id}>
-                  <tr className="hover:bg-[var(--surface)]">
-                    <td className="px-4 py-3">
+                  <tr className="hover:bg-[var(--surface-2)] max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-4 max-sm:gap-y-3 max-sm:p-4">
+                    <td className="sm:px-4 sm:py-3 max-sm:w-full">
                       <div className="flex items-center gap-2">
                         <button
                           onClick={() => toggleUserExpand(user.id)}
-                          className="text-[var(--text-2)] hover:text-[var(--text)]"
+                          aria-expanded={expandedUserId === user.id}
+                          aria-label={`Details for ${user.email}`}
+                          className="grid place-items-center w-10 h-10 -ml-2 shrink-0 sm:w-6 sm:h-6 sm:ml-0 text-[var(--text-2)] hover:text-[var(--text)] cursor-pointer"
                         >
                           {expandedUserId === user.id ? "▼" : "▶"}
                         </button>
-                        <div className="flex flex-col">
-                          <span className="font-medium text-sm">{user.email}</span>
+                        <div className="flex flex-col min-w-0">
+                          <span className="font-medium text-sm break-all">{user.email}</span>
                           {user.name && (
                             <span className="text-xs text-[var(--text-2)]">{user.name}</span>
                           )}
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-col gap-1">
+                    <td className="sm:px-4 sm:py-3">
+                      <div className="flex sm:flex-col gap-1">
                         <span
                           className={`inline-block px-2 py-0.5 text-xs rounded w-fit ${
                             user.isAllowed
@@ -3806,16 +3875,16 @@ function AdminUsers({ showMessage }: { showMessage: (type: "success" | "error", 
                         )}
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-sm">{user.watchCount}</td>
-                    <td className="px-4 py-3 text-sm">{user.channelCount}</td>
-                    <td className="px-4 py-3 text-sm text-[var(--text-2)]">
+                    <td className="sm:px-4 sm:py-3 text-sm max-sm:text-[var(--text-2)]">{user.watchCount}<span className="sm:hidden"> {user.watchCount === 1 ? "watch" : "watches"}</span></td>
+                    <td className="sm:px-4 sm:py-3 text-sm max-sm:text-[var(--text-2)]">{user.channelCount}<span className="sm:hidden"> {user.channelCount === 1 ? "channel" : "channels"}</span></td>
+                    <td className="max-sm:hidden px-4 py-3 text-sm text-[var(--text-2)]">
                       {new Date(user.createdAt).toLocaleDateString()}
                     </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex gap-1 justify-end">
+                    <td className="sm:px-4 sm:py-3 text-right max-sm:w-full">
+                      <div className="grid grid-cols-3 gap-2 sm:flex sm:gap-1 sm:justify-end">
                         <button
                           onClick={() => handleToggleAllowed(user.id, user.isAllowed)}
-                          className={`px-2 py-1 text-xs rounded border transition-colors ${
+                          className={`min-h-11 sm:min-h-0 px-2 sm:px-3 py-1 text-xs rounded-full border transition-colors ${
                             user.isAllowed
                               ? "bg-[var(--red)]/10 hover:bg-[var(--red)]/20 text-[var(--red)] border-[var(--red)]/25"
                               : "bg-[var(--green)]/10 hover:bg-[var(--green)]/20 text-[var(--green)] border-[var(--green)]/25"
@@ -3825,13 +3894,13 @@ function AdminUsers({ showMessage }: { showMessage: (type: "success" | "error", 
                         </button>
                         <button
                           onClick={() => handleToggleAdmin(user.id, user.isAdmin)}
-                          className="px-2 py-1 text-xs rounded border border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface-3)] transition-colors"
+                          className="min-h-11 sm:min-h-0 px-2 sm:px-3 py-1 text-xs rounded-full border border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface-3)] transition-colors"
                         >
                           {user.isAdmin ? "Remove Admin" : "Make Admin"}
                         </button>
                         <button
                           onClick={() => handleDeleteUser(user.id, user.email)}
-                          className="px-2 py-1 text-xs rounded border transition-colors bg-[var(--red)]/10 hover:bg-[var(--red)]/20 text-[var(--red)] border-[var(--red)]/25"
+                          className="min-h-11 sm:min-h-0 px-2 sm:px-3 py-1 text-xs rounded-full border transition-colors bg-[var(--red)]/10 hover:bg-[var(--red)]/20 text-[var(--red)] border-[var(--red)]/25"
                         >
                           Delete
                         </button>
@@ -3839,8 +3908,8 @@ function AdminUsers({ showMessage }: { showMessage: (type: "success" | "error", 
                     </td>
                   </tr>
                   {expandedUserId === user.id && (
-                    <tr key={`${user.id}-details`}>
-                      <td colSpan={6} className="px-4 py-4 bg-[var(--surface)]">
+                    <tr key={`${user.id}-details`} className="max-sm:block">
+                      <td colSpan={6} className="px-4 py-4 bg-[var(--surface)] max-sm:block">
                         {loadingDetails ? (
                           <div className="text-center text-[var(--text-2)] text-sm">Loading details...</div>
                         ) : userDetails ? (
@@ -3851,7 +3920,7 @@ function AdminUsers({ showMessage }: { showMessage: (type: "success" | "error", 
                               {userDetails.watches.length > 0 ? (
                                 <div className="space-y-2">
                                   {userDetails.watches.map((watch) => (
-                                    <div key={watch.id} className="bg-[var(--surface)] rounded p-3 text-sm">
+                                    <div key={watch.id} className="bg-[var(--surface-2)] rounded-lg p-3 text-sm">
                                       <div className="flex justify-between items-start">
                                         <div className="flex-1">
                                           <p className="font-medium">{watch.venueName || "All Venues"}</p>
@@ -3886,11 +3955,11 @@ function AdminUsers({ showMessage }: { showMessage: (type: "success" | "error", 
                               {userDetails.channels.length > 0 ? (
                                 <div className="space-y-2">
                                   {userDetails.channels.map((channel) => (
-                                    <div key={channel.id} className="bg-[var(--surface)] rounded p-3 text-sm">
+                                    <div key={channel.id} className="bg-[var(--surface-2)] rounded-lg p-3 text-sm">
                                       <div className="flex justify-between items-center">
                                         <div>
                                           <p className="font-medium capitalize">{channel.type}</p>
-                                          <p className="text-xs text-[var(--text-2)]">{channel.destination}</p>
+                                          <p className="text-xs text-[var(--text-2)] break-all">{channel.destination}</p>
                                         </div>
                                         <span className={`px-2 py-0.5 text-xs rounded ${channel.active ? "bg-[var(--green)]/10 text-[var(--green)]" : "bg-[var(--surface-2)] text-[var(--text)]"}`}>
                                           {channel.active ? "Active" : "Paused"}
@@ -3967,32 +4036,34 @@ function AddUserModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-      <div className="bg-[var(--surface-2)] rounded-xl max-w-md w-full">
-        <div className="p-6 border-b border-[var(--border)]">
+    <div role="dialog" aria-modal="true" aria-label={"Add new user"} className="fixed inset-0 bg-black/70 flex items-end sm:items-center justify-center z-50 sm:p-4">
+      <div className="bg-[var(--surface)] rounded-t-2xl sm:rounded-xl max-w-md w-full max-h-[94dvh] sm:max-h-[90vh] overflow-y-auto overscroll-contain shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
+        <div className="px-4 py-4 sm:p-6 border-b border-[var(--border)]">
           <h2 className="text-xl font-semibold">Add New User</h2>
         </div>
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="px-4 pt-5 sm:p-6 space-y-4">
           <div>
-            <label className="block text-sm font-medium mb-2">Email *</label>
+            <label htmlFor="new-user-email" className="block text-sm font-medium mb-2">Email *</label>
             <input
+              id="new-user-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="user@example.com"
-              className="w-full p-2 border rounded-lg bg-[var(--surface)]"
+              className="w-full min-h-11 px-3 py-2 border rounded-lg bg-[var(--surface-2)]"
               required
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium mb-2">Name (optional)</label>
+            <label htmlFor="new-user-name" className="block text-sm font-medium mb-2">Name (optional)</label>
             <input
+              id="new-user-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="John Doe"
-              className="w-full p-2 border rounded-lg bg-[var(--surface)]"
+              className="w-full min-h-11 px-3 py-2 border rounded-lg bg-[var(--surface-2)]"
             />
           </div>
 
@@ -4002,9 +4073,9 @@ function AddUserModal({
               id="isAllowed"
               checked={isAllowed}
               onChange={(e) => setIsAllowed(e.target.checked)}
-              className="rounded"
+              className="w-5 h-5 sm:w-4 sm:h-4 rounded"
             />
-            <label htmlFor="isAllowed" className="text-sm">Allow user access</label>
+            <label htmlFor="isAllowed" className="flex items-center min-h-11 sm:min-h-0 text-sm">Allow user access</label>
           </div>
 
           <div className="flex items-center gap-2">
@@ -4013,23 +4084,23 @@ function AddUserModal({
               id="isAdmin"
               checked={isAdmin}
               onChange={(e) => setIsAdmin(e.target.checked)}
-              className="rounded"
+              className="w-5 h-5 sm:w-4 sm:h-4 rounded"
             />
-            <label htmlFor="isAdmin" className="text-sm">Make admin</label>
+            <label htmlFor="isAdmin" className="flex items-center min-h-11 sm:min-h-0 text-sm">Make admin</label>
           </div>
 
-          <div className="flex gap-3 justify-end pt-4 border-t">
+          <div className="sticky bottom-0 -mx-4 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-[var(--surface)] sm:static sm:mx-0 sm:px-0 sm:pt-4 sm:pb-0 flex gap-3 justify-end border-t">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 border border-[var(--border)] rounded-lg hover:bg-[var(--surface)]"
+              className="flex-1 sm:flex-none min-h-12 sm:min-h-0 px-5 py-2 bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] font-medium"
               disabled={submitting}
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-4 py-2 bg-[var(--green)] text-black rounded-lg hover:bg-green-400 disabled:opacity-50"
+              className="flex-1 sm:flex-none min-h-12 sm:min-h-0 px-5 py-2 bg-[var(--green)] text-black rounded-full hover:bg-green-400 disabled:opacity-50 font-bold"
               disabled={submitting}
             >
               {submitting ? "Creating..." : "Create User"}
@@ -4130,12 +4201,13 @@ function AdminRequests({ showMessage }: { showMessage: (type: "success" | "error
   return (
     <div className="space-y-4">
       {/* Filter Tabs */}
-      <div className="flex gap-2 border-b">
+      <div className="scroll-row -mx-4 px-4 sm:mx-0 sm:px-0 flex gap-1 sm:gap-2 border-b">
         {(["all", "pending", "approved", "rejected"] as const).map((status) => (
           <button
             key={status}
             onClick={() => setFilter(status)}
-            className={`px-4 py-2 font-medium text-sm transition-colors border-b-2 -mb-px capitalize cursor-pointer ${
+            aria-pressed={filter === status}
+            className={`shrink-0 whitespace-nowrap min-h-11 sm:min-h-0 px-3 sm:px-4 py-2 font-medium text-sm transition-colors border-b-2 capitalize cursor-pointer ${
               filter === status
                 ? "border-[var(--green)] text-[var(--green)]"
                 : "border-transparent text-[var(--text-3)] hover:text-[var(--text-2)]"
@@ -4143,7 +4215,7 @@ function AdminRequests({ showMessage }: { showMessage: (type: "success" | "error
           >
             {status}
             {status === "pending" && pendingCount > 0 && (
-              <span className="ml-2 px-2 py-0.5 bg-yellow-100 text-amber-400 rounded-full text-xs">
+              <span className="ml-2 px-2 py-0.5 bg-[var(--amber)]/15 text-[var(--amber)] rounded-full text-xs">
                 {pendingCount}
               </span>
             )}
@@ -4154,23 +4226,23 @@ function AdminRequests({ showMessage }: { showMessage: (type: "success" | "error
       {/* Requests List */}
       <div className="space-y-3">
         {filteredRequests.length === 0 ? (
-          <div className="bg-[var(--surface)] rounded-lg border p-6 text-center text-[var(--text-2)] text-sm">
+          <div className="bg-[var(--surface)] rounded-xl p-6 text-center text-[var(--text-2)] text-sm">
             No {filter !== "all" ? filter : ""} requests found
           </div>
         ) : (
           filteredRequests.map((request) => (
             <div
               key={request.id}
-              className="bg-[var(--surface)] rounded-lg border p-4"
+              className="bg-[var(--surface)] rounded-xl p-4"
             >
-              <div className="flex items-start justify-between">
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 mb-2">
-                    <h3 className="font-semibold">{request.email}</h3>
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 mb-2 flex-wrap">
+                    <h2 className="font-semibold break-all">{request.email}</h2>
                     <span
                       className={`px-2 py-0.5 text-xs rounded ${
                         request.status === "pending"
-                          ? "bg-yellow-100 text-yellow-700"
+                          ? "bg-[var(--amber)]/15 text-[var(--amber)]"
                           : request.status === "approved"
                             ? "bg-[var(--green)]/10 text-[var(--green)]"
                             : "bg-red-500/10 text-red-400"
@@ -4188,7 +4260,7 @@ function AdminRequests({ showMessage }: { showMessage: (type: "success" | "error
                     Submitted: {new Date(request.createdAt).toLocaleString()}
                   </p>
                   {request.reason && (
-                    <div className="mt-2 p-2 bg-[var(--surface)] rounded">
+                    <div className="mt-2 p-3 bg-[var(--surface-2)] rounded-lg">
                       <p className="text-xs font-medium mb-1">Reason:</p>
                       <p className="text-xs text-[var(--text)]">{request.reason}</p>
                     </div>
@@ -4199,18 +4271,18 @@ function AdminRequests({ showMessage }: { showMessage: (type: "success" | "error
                     </p>
                   )}
                 </div>
-                <div className="flex gap-2">
+                <div className="flex gap-2 max-sm:*:flex-1">
                   {request.status === "pending" && (
                     <>
                       <button
                         onClick={() => handleApprove(request.id, request.email)}
-                        className="px-3 py-1 bg-[var(--green)] text-black rounded hover:bg-green-400 text-sm"
+                        className="min-h-11 sm:min-h-0 px-4 py-1 bg-[var(--green)] text-black rounded-full hover:bg-green-400 text-sm font-bold"
                       >
                         Approve
                       </button>
                       <button
                         onClick={() => handleReject(request.id, request.email)}
-                        className="px-3 py-1 bg-red-500/80 text-white rounded hover:bg-red-700 text-sm"
+                        className="min-h-11 sm:min-h-0 px-4 py-1 bg-[var(--red)]/10 text-[var(--red)] rounded-full hover:bg-[var(--red)]/20 text-sm font-medium"
                       >
                         Reject
                       </button>
@@ -4218,7 +4290,7 @@ function AdminRequests({ showMessage }: { showMessage: (type: "success" | "error
                   )}
                   <button
                     onClick={() => handleDelete(request.id, request.email)}
-                    className="px-3 py-1 bg-[var(--surface-3)] text-white rounded hover:bg-[var(--surface-3)] text-sm"
+                    className="min-h-11 sm:min-h-0 px-4 py-1 bg-[var(--surface-3)] text-[var(--text)] rounded-full hover:bg-[var(--border)] text-sm font-medium"
                   >
                     Delete
                   </button>
@@ -4358,7 +4430,7 @@ function AdminSystem({ showMessage }: { showMessage: (type: "success" | "error",
   return (
     <div className="space-y-6">
       {/* Scraper Section */}
-      <div className="bg-[var(--surface)] rounded-lg border p-6">
+      <div className="bg-[var(--surface)] rounded-xl p-4 sm:p-6">
         <div className="mb-4">
           <h2 className="text-lg font-semibold mb-2">Manual Scrape</h2>
           <p className="text-sm text-[var(--text-2)]">
@@ -4369,7 +4441,7 @@ function AdminSystem({ showMessage }: { showMessage: (type: "success" | "error",
         <button
           onClick={handleRunScrape}
           disabled={loading === "scrape"}
-          className="px-6 py-2 bg-[var(--green)] text-black rounded-lg font-semibold hover:bg-green-400 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="w-full sm:w-auto min-h-11 sm:min-h-0 px-6 py-2 bg-[var(--green)] text-black rounded-full font-bold hover:bg-green-400 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {loading === "scrape" ? "Starting..." : "Run Scrape Now"}
         </button>
@@ -4380,22 +4452,23 @@ function AdminSystem({ showMessage }: { showMessage: (type: "success" | "error",
       </div>
 
       {/* Cleanup Section */}
-      <div className="bg-[var(--surface)] rounded-lg border p-6">
+      <div className="bg-[var(--surface)] rounded-xl p-4 sm:p-6">
         <div className="mb-4">
           <h2 className="text-lg font-semibold mb-2">Database Cleanup</h2>
           <p className="text-sm text-[var(--text-2)] mb-4">
             Remove old slot data and notification logs to keep the database lean. This runs
             automatically after each scrape.
           </p>
-          <div className="flex items-center gap-4">
-            <label className="text-sm font-medium">Delete data older than:</label>
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+            <label htmlFor="cleanup-days" className="text-sm font-medium">Delete data older than:</label>
             <input
+              id="cleanup-days"
               type="number"
               min="1"
               max="90"
               value={cleanupDays}
               onChange={(e) => setCleanupDays(parseInt(e.target.value, 10) || 7)}
-              className="w-20 p-2 border border-[var(--border)] rounded bg-[var(--surface)]"
+              className="w-20 min-h-11 sm:min-h-0 p-2 border border-[var(--border)] rounded-lg bg-[var(--surface-2)]"
             />
             <span className="text-sm">days</span>
           </div>
@@ -4403,7 +4476,7 @@ function AdminSystem({ showMessage }: { showMessage: (type: "success" | "error",
         <button
           onClick={handleRunCleanup}
           disabled={loading === "cleanup"}
-          className="px-6 py-2 bg-orange-600 text-white rounded-lg font-medium hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="w-full sm:w-auto min-h-11 sm:min-h-0 px-6 py-2 bg-[var(--red)]/10 text-[var(--red)] rounded-full font-medium hover:bg-[var(--red)]/20 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {loading === "cleanup" ? "Running..." : "Run Cleanup Now"}
         </button>
@@ -4413,45 +4486,46 @@ function AdminSystem({ showMessage }: { showMessage: (type: "success" | "error",
       </div>
 
       {/* Environment Info */}
-      <div className="bg-[var(--surface)] rounded-lg border p-6">
+      <div className="bg-[var(--surface)] rounded-xl p-4 sm:p-6">
         <h2 className="text-lg font-semibold mb-4">System Information</h2>
         <div className="space-y-3">
-          <div className="flex items-center justify-between py-2 border-b">
+          <div className="flex items-center justify-between gap-4 py-2 border-b">
             <span className="text-sm font-medium text-[var(--text-2)]">Node Environment</span>
             <span className="text-sm">{process.env.NODE_ENV || "production"}</span>
           </div>
-          <div className="flex items-center justify-between py-2 border-b">
+          <div className="flex items-center justify-between gap-4 py-2 border-b">
             <span className="text-sm font-medium text-[var(--text-2)]">Auto Cleanup</span>
-            <span className="text-sm">After each scrape (keeps last 7 days by default)</span>
+            <span className="text-sm text-right">After each scrape (keeps last 7 days by default)</span>
           </div>
-          <div className="flex items-center justify-between py-2">
+          <div className="flex items-center justify-between gap-4 py-2">
             <span className="text-sm font-medium text-[var(--text-2)]">Cron Schedule</span>
-            <span className="text-sm">Configured in hosting platform (Railway/cron-job.org)</span>
+            <span className="text-sm text-right">Configured in hosting platform (Railway/cron-job.org)</span>
           </div>
         </div>
       </div>
 
       {/* Venue Management */}
-      <div className="bg-[var(--surface)] rounded-lg border p-6">
+      <div className="bg-[var(--surface)] rounded-xl p-4 sm:p-6">
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-lg font-semibold">Venue Management</h2>
           <button
             onClick={() => setShowVenueForm(true)}
-            className="px-4 py-2 bg-[var(--green)] text-black rounded-lg font-semibold hover:bg-green-400 text-sm"
+            className="min-h-11 sm:min-h-0 px-4 py-2 bg-[var(--green)] text-black rounded-full font-bold hover:bg-green-400 text-sm shrink-0"
           >
             + Add Venue
           </button>
         </div>
         <div className="space-y-2">
           {venues.map((venue) => (
-            <div key={venue.id} className="flex justify-between items-center p-3 bg-[var(--surface)] rounded">
+            <div key={venue.id} className="flex justify-between items-center gap-3 p-3 bg-[var(--surface-2)] rounded-lg">
               <div>
                 <p className="font-medium text-sm">{venue.name}</p>
                 <p className="text-xs text-[var(--text-2)]">{venue.slug} • {venue.type}</p>
               </div>
               <button
                 onClick={() => handleDeleteVenue(venue.id, venue.name)}
-                className="px-3 py-1 text-xs bg-red-100 hover:bg-red-200 rounded"
+                aria-label={`Delete ${venue.name}`}
+                className="min-h-11 sm:min-h-0 px-4 py-1 text-xs bg-[var(--red)]/10 text-[var(--red)] hover:bg-[var(--red)]/20 rounded-full"
               >
                 Delete
               </button>
@@ -4464,12 +4538,12 @@ function AdminSystem({ showMessage }: { showMessage: (type: "success" | "error",
       </div>
 
       {/* System Logs */}
-      <div className="bg-[var(--surface)] rounded-lg border p-6">
+      <div className="bg-[var(--surface)] rounded-xl p-4 sm:p-6">
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-lg font-semibold">Recent System Logs</h2>
           <button
             onClick={fetchLogs}
-            className="px-3 py-1 text-sm bg-[var(--surface-2)] hover:bg-[var(--surface-3)] rounded"
+            className="min-h-11 sm:min-h-0 px-4 py-1 text-sm bg-[var(--surface-3)] hover:bg-[var(--border)] rounded-full"
           >
             Refresh
           </button>
@@ -4477,17 +4551,17 @@ function AdminSystem({ showMessage }: { showMessage: (type: "success" | "error",
         {loadingLogs ? (
           <div className="text-center text-[var(--text-2)] text-sm py-4">Loading logs...</div>
         ) : logs.length > 0 ? (
-          <div className="space-y-2 max-h-96 overflow-y-auto">
+          <div className="space-y-2 max-h-96 overflow-y-auto" role="region" aria-label="System logs" tabIndex={0}>
             {logs.map((log) => (
-              <div key={log.id} className="text-xs p-2 bg-[var(--surface)] rounded font-mono">
-                <div className="flex items-start gap-2">
+              <div key={log.id} className="text-xs p-2 bg-[var(--surface-2)] rounded-lg font-mono">
+                <div className="flex flex-wrap sm:flex-nowrap items-start gap-2">
                   <span className="text-[var(--text-2)]">{new Date(log.timestamp).toLocaleString()}</span>
                   <span className={`px-1 rounded ${
                     log.level === "error" ? "bg-red-500/10 text-red-400" :
-                    log.level === "warn" ? "bg-yellow-100 text-yellow-700" :
-                    "bg-blue-100 text-blue-700"
+                    log.level === "warn" ? "bg-[var(--amber)]/15 text-[var(--amber)]" :
+                    "bg-[var(--surface-3)] text-[var(--text-2)]"
                   }`}>{log.level}</span>
-                  <span className="flex-1">{log.message}</span>
+                  <span className="w-full sm:w-auto sm:flex-1 min-w-0 break-words">{log.message}</span>
                 </div>
               </div>
             ))}
@@ -4544,43 +4618,46 @@ function AddVenueModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-      <div className="bg-[var(--surface-2)] rounded-xl max-w-md w-full max-h-[90vh] overflow-y-auto">
-        <div className="p-6 border-b border-[var(--border)]">
+    <div role="dialog" aria-modal="true" aria-label={"Add new venue"} className="fixed inset-0 bg-black/70 flex items-end sm:items-center justify-center z-50 sm:p-4">
+      <div className="bg-[var(--surface)] rounded-t-2xl sm:rounded-xl max-w-md w-full max-h-[94dvh] sm:max-h-[90vh] overflow-y-auto overscroll-contain shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
+        <div className="px-4 py-4 sm:p-6 border-b border-[var(--border)]">
           <h2 className="text-xl font-semibold">Add New Venue</h2>
         </div>
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="px-4 pt-5 sm:p-6 space-y-4">
           <div>
-            <label className="block text-sm font-medium mb-2">Venue Name *</label>
+            <label htmlFor="venue-name" className="block text-sm font-medium mb-2">Venue Name *</label>
             <input
+              id="venue-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Victoria Park"
-              className="w-full p-2 border rounded-lg bg-[var(--surface)]"
+              className="w-full min-h-11 px-3 py-2 border rounded-lg bg-[var(--surface-2)]"
               required
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium mb-2">Slug *</label>
+            <label htmlFor="venue-slug" className="block text-sm font-medium mb-2">Slug *</label>
             <input
+              id="venue-slug"
               type="text"
               value={slug}
               onChange={(e) => setSlug(e.target.value)}
               placeholder="victoria-park"
-              className="w-full p-2 border rounded-lg bg-[var(--surface)]"
+              className="w-full min-h-11 px-3 py-2 border rounded-lg bg-[var(--surface-2)]"
               required
             />
             <p className="text-xs text-[var(--text-2)] mt-1">URL-friendly identifier (e.g., victoria-park)</p>
           </div>
 
           <div>
-            <label className="block text-sm font-medium mb-2">Type *</label>
+            <label htmlFor="venue-type" className="block text-sm font-medium mb-2">Type *</label>
             <select
+              id="venue-type"
               value={type}
               onChange={(e) => setType(e.target.value)}
-              className="w-full p-2 border rounded-lg bg-[var(--surface)]"
+              className="w-full min-h-11 px-3 py-2 border rounded-lg bg-[var(--surface-2)]"
             >
               <option value="clubspark">ClubSpark</option>
               <option value="courtside">Courtside</option>
@@ -4596,7 +4673,7 @@ function AddVenueModal({
                   value={clubsparkHost}
                   onChange={(e) => setClubsparkHost(e.target.value)}
                   placeholder="clubspark.lta.org.uk"
-                  className="w-full p-2 border rounded-lg bg-[var(--surface)]"
+                  className="w-full min-h-11 px-3 py-2 border rounded-lg bg-[var(--surface-2)]"
                 />
               </div>
 
@@ -4607,24 +4684,24 @@ function AddVenueModal({
                   value={clubsparkId}
                   onChange={(e) => setClubsparkId(e.target.value)}
                   placeholder="12345"
-                  className="w-full p-2 border rounded-lg bg-[var(--surface)]"
+                  className="w-full min-h-11 px-3 py-2 border rounded-lg bg-[var(--surface-2)]"
                 />
               </div>
             </>
           )}
 
-          <div className="flex gap-3 justify-end pt-4 border-t">
+          <div className="sticky bottom-0 -mx-4 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-[var(--surface)] sm:static sm:mx-0 sm:px-0 sm:pt-4 sm:pb-0 flex gap-3 justify-end border-t">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 border border-[var(--border)] rounded-lg hover:bg-[var(--surface)]"
+              className="flex-1 sm:flex-none min-h-12 sm:min-h-0 px-5 py-2 bg-[var(--surface-3)] rounded-full hover:bg-[var(--border)] font-medium"
               disabled={submitting}
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-4 py-2 bg-[var(--green)] text-black rounded-lg hover:bg-green-400 disabled:opacity-50"
+              className="flex-1 sm:flex-none min-h-12 sm:min-h-0 px-5 py-2 bg-[var(--green)] text-black rounded-full hover:bg-green-400 disabled:opacity-50 font-bold"
               disabled={submitting}
             >
               {submitting ? "Adding..." : "Add Venue"}
@@ -4708,30 +4785,30 @@ function AdminDatabase({ showMessage }: { showMessage: (type: "success" | "error
   return (
     <div className="space-y-6">
       {/* Database Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-[var(--surface)] rounded-lg border p-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-[var(--surface)] rounded-xl p-4">
           <div className="text-2xl font-bold mb-1">{dbStats?.tables?.users || 0}</div>
           <div className="text-sm text-[var(--text-2)]">Total Users</div>
         </div>
-        <div className="bg-[var(--surface)] rounded-lg border p-4">
+        <div className="bg-[var(--surface)] rounded-xl p-4">
           <div className="text-2xl font-bold mb-1">{dbStats?.tables?.watches || 0}</div>
           <div className="text-sm text-[var(--text-2)]">Total Watches</div>
         </div>
-        <div className="bg-[var(--surface)] rounded-lg border p-4">
+        <div className="bg-[var(--surface)] rounded-xl p-4">
           <div className="text-2xl font-bold mb-1">{dbStats?.tables?.slots || 0}</div>
           <div className="text-sm text-[var(--text-2)]">Total Slots</div>
         </div>
-        <div className="bg-[var(--surface)] rounded-lg border p-4">
+        <div className="bg-[var(--surface)] rounded-xl p-4">
           <div className="text-2xl font-bold mb-1">{dbStats?.tables?.notificationLog || 0}</div>
           <div className="text-sm text-[var(--text-2)]">Notification Logs</div>
         </div>
       </div>
 
       {/* Database Operations */}
-      <div className="bg-[var(--surface)] rounded-lg border p-6">
+      <div className="bg-[var(--surface)] rounded-xl p-4 sm:p-6">
         <h2 className="text-lg font-semibold mb-4">Database Operations</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="border rounded-lg p-4">
+          <div className="bg-[var(--surface-2)] rounded-xl p-4">
             <h3 className="font-semibold mb-2">Export Database</h3>
             <p className="text-sm text-[var(--text-2)] mb-3">
               Download a complete JSON backup of the database
@@ -4739,20 +4816,20 @@ function AdminDatabase({ showMessage }: { showMessage: (type: "success" | "error
             <button
               onClick={handleExport}
               disabled={exporting}
-              className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm"
+              className="min-h-11 sm:min-h-0 px-5 py-2 bg-[var(--surface-3)] text-[var(--text)] rounded-full hover:bg-[var(--border)] disabled:opacity-50 text-sm font-medium"
             >
               {exporting ? "Exporting..." : "Export to JSON"}
             </button>
           </div>
 
-          <div className="border rounded-lg p-4">
+          <div className="bg-[var(--surface-2)] rounded-xl p-4">
             <h3 className="font-semibold mb-2">Vacuum Database</h3>
             <p className="text-sm text-[var(--text-2)] mb-3">
               Optimize database file size by reclaiming unused space
             </p>
             <button
               onClick={handleVacuum}
-              className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-sm"
+              className="min-h-11 sm:min-h-0 px-5 py-2 bg-[var(--surface-3)] text-[var(--text)] rounded-full hover:bg-[var(--border)] text-sm font-medium"
             >
               Run VACUUM
             </button>
@@ -4761,22 +4838,18 @@ function AdminDatabase({ showMessage }: { showMessage: (type: "success" | "error
       </div>
 
       {/* Database Info */}
-      <div className="bg-[var(--surface)] rounded-lg border p-6">
+      <div className="bg-[var(--surface)] rounded-xl p-4 sm:p-6">
         <h2 className="text-lg font-semibold mb-4">Database Information</h2>
         <div className="space-y-3">
-          <div className="flex items-center justify-between py-2 border-b">
+          <div className="flex items-center justify-between gap-4 py-2 border-b">
             <span className="text-sm font-medium text-[var(--text-2)]">Database Type</span>
-            <span className="text-sm">SQLite</span>
+            <span className="text-sm">PostgreSQL</span>
           </div>
-          <div className="flex items-center justify-between py-2 border-b">
+          <div className="flex items-center justify-between gap-4 py-2 border-b">
             <span className="text-sm font-medium text-[var(--text-2)]">ORM</span>
             <span className="text-sm">Drizzle ORM</span>
           </div>
-          <div className="flex items-center justify-between py-2 border-b">
-            <span className="text-sm font-medium text-[var(--text-2)]">Database File</span>
-            <span className="text-sm font-mono text-xs">sqlite.db</span>
-          </div>
-          <div className="flex items-center justify-between py-2">
+          <div className="flex items-center justify-between gap-4 py-2">
             <span className="text-sm font-medium text-[var(--text-2)]">Last Backup</span>
             <span className="text-sm text-[var(--text-2)]">Export to create backup</span>
           </div>
@@ -4784,7 +4857,7 @@ function AdminDatabase({ showMessage }: { showMessage: (type: "success" | "error
       </div>
 
       {/* Table Details */}
-      <div className="bg-[var(--surface)] rounded-lg border p-6">
+      <div className="bg-[var(--surface)] rounded-xl p-4 sm:p-6">
         <h2 className="text-lg font-semibold mb-4">Table Details</h2>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

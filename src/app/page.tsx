@@ -33,21 +33,21 @@ export default async function Home() {
 
       {/* ─── Nav bar ─── */}
       <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/90 backdrop-blur-md">
-        <div className="max-w-5xl mx-auto px-6 h-14 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2 group">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
+          <Link href="/" className="flex items-center gap-2 min-h-11 group">
             <BrandMark className="w-7 h-7 group-hover:opacity-90 transition-opacity" />
             <span className="font-[family-name:var(--font-bricolage)] font-bold text-sm tracking-tight">Time for Tennis</span>
           </Link>
           <div className="flex items-center gap-2">
             <Link
               href="/dashboard?guest=true"
-              className="px-3 py-1.5 text-sm text-[var(--text-2)] hover:text-[var(--text)] transition-colors"
+              className="inline-flex items-center min-h-10 px-3 py-1.5 text-sm text-[var(--text-2)] hover:text-[var(--text)] transition-colors"
             >
               Browse courts
             </Link>
             <Link
               href="/login"
-              className="px-3 py-1.5 bg-[var(--green)] text-black rounded-lg text-sm font-semibold hover:bg-green-400 transition-all duration-150"
+              className="inline-flex items-center min-h-10 px-4 py-1.5 bg-[var(--green)] text-black rounded-full text-sm font-bold hover:bg-green-400 transition-all duration-150"
             >
               Sign in
             </Link>
@@ -55,8 +55,9 @@ export default async function Home() {
         </div>
       </header>
 
+      <main>
       {/* ─── Hero ─── */}
-      <section className="relative flex flex-col items-center justify-center min-h-[calc(100vh-56px)] px-6 text-center">
+      <section className="relative flex flex-col items-center justify-center min-h-[calc(100svh-56px)] px-6 text-center">
         {/* Court-grid SVG background */}
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden opacity-[0.06]">
           <svg className="absolute inset-0 w-full h-full" xmlns="http://www.w3.org/2000/svg">
@@ -90,26 +91,19 @@ export default async function Home() {
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <Link
               href="/login"
-              className="px-8 py-3.5 bg-[var(--green)] hover:bg-green-400 text-black rounded-xl font-semibold transition-all duration-150 text-center shadow-[0_0_20px_rgba(34,197,94,0.2)]"
+              className="px-8 py-3.5 bg-[var(--green)] hover:bg-green-400 text-black rounded-full font-semibold transition-all duration-150 text-center "
             >
               Get notified — it&apos;s free
             </Link>
             <Link
               href="/dashboard?guest=true"
-              className="px-8 py-3.5 border border-[var(--border)] hover:border-[var(--text-3)] hover:bg-[var(--surface)] text-[var(--text-2)] hover:text-[var(--text)] rounded-xl font-semibold transition-all duration-150 text-center"
+              className="px-8 py-3.5 border border-[var(--border)] hover:border-[var(--text-3)] hover:bg-[var(--surface)] text-[var(--text-2)] hover:text-[var(--text)] rounded-full font-semibold transition-all duration-150 text-center"
             >
               Browse courts
             </Link>
           </div>
         </div>
 
-        {/* Scroll indicator */}
-        <div aria-hidden className="absolute bottom-8 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 opacity-30">
-          <span className="text-xs text-[var(--text-3)] tracking-widest uppercase">Scroll</span>
-          <svg className="w-4 h-4 text-[var(--text-3)] animate-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-          </svg>
-        </div>
       </section>
 
       {/* ─── Stats bar ─── */}
@@ -130,9 +124,9 @@ export default async function Home() {
       </section>
 
       {/* ─── How it works ─── */}
-      <section className="max-w-4xl mx-auto px-6 py-24">
+      <section className="max-w-4xl mx-auto px-6 py-16 sm:py-24">
         <h2 className="font-[family-name:var(--font-bricolage)] text-3xl sm:text-4xl font-bold text-center mb-4 text-[var(--text)]">How it works</h2>
-        <p className="text-[var(--text-2)] text-center mb-16 max-w-md mx-auto">
+        <p className="text-[var(--text-2)] text-center mb-10 sm:mb-16 max-w-md mx-auto">
           Set your preferences once, then let us do the watching.
         </p>
         <div className="grid sm:grid-cols-3 gap-4">
@@ -171,13 +165,13 @@ export default async function Home() {
           ].map((item) => (
             <div
               key={item.step}
-              className="relative rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 hover:bg-[var(--surface-2)] hover:border-[var(--text-3)]/40 transition-all duration-150"
+              className="relative rounded-2xl bg-[var(--surface)] p-6 hover:bg-[var(--surface-2)] transition-all duration-150"
             >
               <div className="flex items-center gap-3 mb-4">
                 <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-[var(--green-dim)] border border-[var(--green-border)] text-[var(--green)]">
                   {item.icon}
                 </div>
-                <span className="font-[family-name:var(--font-mono)] text-xs font-bold text-[var(--green)]/50 tracking-widest">{item.step}</span>
+                <span className="font-[family-name:var(--font-mono)] text-xs font-bold text-[var(--green)] tracking-widest">{item.step}</span>
               </div>
               <h3 className="font-semibold text-[var(--text)] mb-2">{item.title}</h3>
               <p className="text-sm text-[var(--text-2)] leading-relaxed">{item.body}</p>
@@ -188,7 +182,7 @@ export default async function Home() {
 
       {/* ─── Venues ─── */}
       <section className="border-t border-[var(--border)] bg-[var(--surface)]">
-        <div className="max-w-4xl mx-auto px-6 py-24">
+        <div className="max-w-4xl mx-auto px-6 py-16 sm:py-24">
           <h2 className="font-[family-name:var(--font-bricolage)] text-3xl sm:text-4xl font-bold text-center mb-4 text-[var(--text)]">Covered venues</h2>
           <p className="text-[var(--text-2)] text-center mb-12 max-w-sm mx-auto">
             East London parks, monitored around the clock.
@@ -198,7 +192,7 @@ export default async function Home() {
               <Link
                 key={venue.slug}
                 href="/dashboard?guest=true"
-                className="group flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-3 hover:border-[var(--green-border)] hover:bg-[var(--green-dim)] transition-all duration-150"
+                className="group flex items-center gap-3 rounded-xl bg-[var(--surface-2)] px-4 py-3 hover:border-[var(--green-border)] hover:bg-[var(--green-dim)] transition-all duration-150"
               >
                 <div className="flex-shrink-0 w-7 h-7 rounded-lg bg-[var(--green-dim)] border border-[var(--green-border)] flex items-center justify-center text-[var(--green)]">
                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -215,8 +209,8 @@ export default async function Home() {
       </section>
 
       {/* ─── Notification channels ─── */}
-      <section className="max-w-4xl mx-auto px-6 py-24">
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-8 sm:p-12 text-center">
+      <section className="max-w-4xl mx-auto px-6 py-16 sm:py-24">
+        <div className="rounded-2xl bg-[var(--surface)] p-6 sm:p-12 text-center">
           <h2 className="font-[family-name:var(--font-bricolage)] text-3xl font-bold mb-4 text-[var(--text)]">Alerts your way</h2>
           <p className="text-[var(--text-2)] max-w-sm mx-auto mb-10">
             Choose how you want to hear about new slots — straight to your inbox or Telegram.
@@ -242,7 +236,7 @@ export default async function Home() {
                 ),
               },
             ].map((ch) => (
-              <div key={ch.name} className="flex items-center gap-3 px-5 py-4 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] min-w-[160px]">
+              <div key={ch.name} className="flex items-center gap-3 px-5 py-4 rounded-xl bg-[var(--surface-2)] min-w-[160px]">
                 <div className="flex-shrink-0 w-9 h-9 rounded-lg bg-[var(--surface-3)] border border-[var(--border)] flex items-center justify-center">
                   {ch.icon}
                 </div>
@@ -256,13 +250,13 @@ export default async function Home() {
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <Link
               href="/login"
-              className="px-8 py-3.5 bg-[var(--green)] hover:bg-green-400 text-black rounded-xl font-semibold transition-all duration-150 shadow-[0_0_20px_rgba(34,197,94,0.2)]"
+              className="px-8 py-3.5 bg-[var(--green)] hover:bg-green-400 text-black rounded-full font-semibold transition-all duration-150 "
             >
               Start getting alerts
             </Link>
             <Link
               href="/register"
-              className="px-8 py-3.5 border border-[var(--border)] hover:border-[var(--text-3)] hover:bg-[var(--surface-2)] text-[var(--text-2)] hover:text-[var(--text)] rounded-xl font-semibold transition-all duration-150"
+              className="px-8 py-3.5 border border-[var(--border)] hover:border-[var(--text-3)] hover:bg-[var(--surface-2)] text-[var(--text-2)] hover:text-[var(--text)] rounded-full font-semibold transition-all duration-150"
             >
               Request access
             </Link>
@@ -270,10 +264,12 @@ export default async function Home() {
         </div>
       </section>
 
+      </main>
+
       {/* ─── Footer ─── */}
       <footer className="border-t border-[var(--border)] py-8 px-6 text-center">
         <p className="text-sm text-[var(--text-3)]">Time for Tennis &mdash; London court availability, monitored 24/7.</p>
-        <p className="mt-1 text-xs text-[var(--text-3)]/60">Scrapers run every 10 minutes. Notifications via Email &amp; Telegram.</p>
+        <p className="mt-1 text-xs text-[var(--text-3)]">Scrapers run every 10 minutes. Notifications via Email &amp; Telegram.</p>
       </footer>
     </div>
   );
