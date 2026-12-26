@@ -35,7 +35,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center px-4 py-12">
+    <main className="min-h-dvh bg-[var(--bg)] flex items-center justify-center px-4 py-12">
       {/* Subtle background glow */}
       <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full bg-green-600/5 blur-[120px]" />
@@ -45,7 +45,7 @@ export default function LoginPage() {
         {/* Back link */}
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-sm text-[var(--text-2)] hover:text-[var(--text)] transition-colors mb-8 group"
+          className="inline-flex items-center gap-1.5 text-sm text-[var(--text-2)] hover:text-[var(--text)] transition-colors min-h-11 mb-4 group"
         >
           <svg className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform duration-150" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -54,7 +54,7 @@ export default function LoginPage() {
         </Link>
 
         {/* Card */}
-        <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-8">
+        <div className="bg-[var(--surface)] rounded-2xl p-6 sm:p-8">
           {/* Logo icon */}
           <div className="flex justify-center mb-6">
             <BrandMark size={48} className="w-12 h-12 rounded-xl" />
@@ -104,7 +104,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full px-4 py-2.5 bg-[var(--green)] hover:bg-green-400 text-black rounded-lg font-semibold text-sm transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-[0_0_16px_rgba(34,197,94,0.15)]"
+              className="w-full min-h-12 px-4 py-2.5 inline-flex items-center justify-center bg-[var(--green)] hover:bg-green-400 text-black rounded-full font-semibold text-sm transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-[0_0_16px_rgba(34,197,94,0.15)]"
             >
               {isLoading ? (
                 <span className="flex items-center justify-center gap-2">
@@ -118,13 +118,13 @@ export default function LoginPage() {
           </form>
         </div>
 
-        <p className="text-center text-xs text-[var(--text-3)] mt-4">
+        <p className="text-center text-sm text-[var(--text-2)] mt-2">
           Need access?{" "}
-          <Link href="/register" className="text-[var(--text-2)] hover:text-[var(--text)] transition-colors">
+          <Link href="/register" className="inline-flex items-center min-h-11 px-1 text-[var(--text)] underline underline-offset-4 hover:text-[var(--green)] transition-colors">
             Request it
           </Link>
         </p>
       </div>
-    </div>
+    </main>
   );
 }
