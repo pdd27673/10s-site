@@ -16,6 +16,12 @@
 > flag. Wherever this doc still says "Clock 2b" / "persist defaults FALSE", trust the
 > code (`src/lib/ingest/reconcile.ts` header + `src/app/api/cron/scrape/route.ts`).
 
+> **Removed 2026-12-26.** The retired reconcile clock (`reconcileWatchedVenueDays`,
+> `computePendingSet`, `selectReconcileTargets`, `scripts/reconcile-*.ts`),
+> `ingestSlots`, the SQLite migration scripts with `better-sqlite3`, and the
+> standalone `/admin` pages no longer exist, whatever the history below says. The
+> admin UI is the dashboard's Admin tab. Use git history if you need any of them.
+
 ## TL;DR — where we are
 Migrating from brittle HTML scraping → official OpenActive/ClubSpark feeds, SQLite → Postgres, on Railway.
 - **Phase 0 (SQLite→Postgres): DONE, live in prod.** Prod runs on Railway Postgres.
@@ -137,15 +143,11 @@ npx tsc --noEmit && npm run lint               # gates
 npm run db:generate                            # generate migration from schema.ts
 npm run db:migrate                             # apply to DATABASE_URL (prod — user-authorized)
 npm run db:seed-venues                         # venue metadata seed
-npm run db:migrate-data -- --truncate <sqlite> # reseed Postgres from a sqlite snapshot
-./scripts/reseed-from-prod.sh                  # pull live prod sqlite → reseed (cutover helper)
 # dry-run facility ingest:
 npx tsx -e "import 'dotenv/config'; import {ingestFacilities} from './src/lib/ingest/openactive/ingest'; ingestFacilities({dryRun:true}).then(s=>console.log(s))"
 npx tsx scripts/parity-openactive.ts            # feed vs scraper-DB parity (read-only, ~2min)
 npx tsx scripts/feed-vs-site-audit.ts [days]    # feed vs LIVE booking site reliability (read-only, ~4min) — the feed-health meter
 npx tsx scripts/poll-slots-preview.ts           # Clock 1 pollSlots read-only preview (needs courts populated; else resolves 0)
-npx tsx scripts/reconcile-preview.ts            # DIAGNOSTIC — retired reconcile budget sizer (pending venue-days / run)
-npx tsx scripts/reconcile-run-preview.ts        # DIAGNOSTIC — retired reconcile read-only preview (scrapes; writes nothing; not on the tick)
 npx tsx scripts/sweep-preview.ts                # Clock 3 full-sweep read-only preview (scrapes all courtside venue-days)
 npx tsx scripts/clubspark-poll-preview.ts       # Phase 4 ClubSpark/Newham read-only poll preview (skips unseeded venues)
 ```

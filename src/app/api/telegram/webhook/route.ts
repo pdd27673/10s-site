@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { sendTelegramMessage } from "@/lib/notifiers/telegram";
+import { appUrl } from "@/lib/utils/app-url";
 
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const TELEGRAM_WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET;
@@ -30,7 +31,7 @@ export async function POST(request: Request) {
         `Your Telegram Chat ID is:\n` +
         `<b>${chatId}</b>\n\n` +
         `Copy this number and use it when setting up notifications in the dashboard.\n\n` +
-        `🔗 Visit your dashboard to configure alerts: ${process.env.NEXT_PUBLIC_APP_URL || "https://your-app.com"}/dashboard?tab=settings`;
+        `🔗 Visit your dashboard to configure alerts: ${appUrl("/dashboard?tab=settings")}`;
 
       await sendTelegramMessage(String(chatId), responseMessage);
 

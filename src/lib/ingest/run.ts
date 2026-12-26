@@ -12,15 +12,18 @@
  * (no `next/*`, no React) and use RELATIVE imports — the worker runs it under
  * `tsx`, which does not resolve the `@/*` tsconfig path alias.
  *
- * Each stage is failure-isolated: one bad stage never sinks the others, and
- * transitions from every stage are unioned and handed to `notifyUsers` once (it
- * dedups per channel via `notification_log`).
+ * Each stage is failure-isolated: one bad stage never sinks the others. The fast
+ * clocks (feed + ClubSpark) are bundled into one `notifyUsers` call BEFORE the
+ * sweep, which can take minutes; the sweep then notifies on whatever it adds.
+ * `notifyUsers` dedups per channel via `notification_log`, so a court both report
+ * is only sent once.
  */
 import { and, eq, lt, sql } from "drizzle-orm";
 import { db } from "../db";
 import { slots, notificationLog, feedState } from "../schema";
 import { ensureVenuesExist } from "../differ";
 import { notifyUsers } from "../notifiers";
+import { sendScrapeFailureAlert } from "../notifiers/email";
 import type { SlotChange } from "../differ";
 import { ingestFacilities, pollSlots } from "./openactive/ingest";
 import { fullSweep, confirmFeedChanges, type ConfirmSummary } from "./reconcile";
@@ -187,6 +190,18 @@ function logConfirm(cf: ConfirmSummary): void {
   logErrorRollup("confirm-on-notify", cf.errors);
 }
 
+/** Notify on a batch of transitions. Isolated so a failure can't stop the sweep or
+ * cleanup that follow. */
+async function notify(changes: SlotChange[]): Promise<void> {
+  if (changes.length === 0) return;
+  console.log(`Notifying on ${changes.length} transition(s)`);
+  try {
+    await notifyUsers(changes);
+  } catch (error) {
+    console.error("Notifying failed (non-fatal):", error);
+  }
+}
+
 /**
  * Feed-primary ingestion in one tick. See the module header for the invariants.
  *   Clock 1  — OpenActive feed head-poll, every tick (cheap at head). Instant
@@ -218,7 +233,7 @@ export async function runFeedIngest(opts: { force?: boolean } = {}): Promise<voi
     // Also the prereq that populates `courts` so slot→court resolution works.
     const facilitiesFreshThisTick = await maybeIngestFacilities(force);
 
-    const allChanges: SlotChange[] = [];
+    const fastChanges: SlotChange[] = [];
 
     // Clock 1 — feed head-poll (delta). Runs every tick; near-free at head.
     try {
@@ -304,13 +319,13 @@ export async function runFeedIngest(opts: { force?: boolean } = {}): Promise<voi
           );
         }
       }
-      allChanges.push(...clockOneChanges);
+      fastChanges.push(...clockOneChanges);
     } catch (error) {
       console.error("Clock 1 head-poll failed (non-fatal):", error);
     }
 
     // ClubSpark (Newham) — first-party JSON snapshot poll, throttled. Direct
-    // truth (no RPDE staleness), so it needs no reconcile clock of its own.
+    // truth (no RPDE staleness), so it needs no site cross-check.
     if (await availabilityDue("clubspark", CLUBSPARK_INTERVAL_MIN * 60_000)) {
       try {
         const cs = await pollClubSpark({ persist: true });
@@ -321,18 +336,22 @@ export async function runFeedIngest(opts: { force?: boolean } = {}): Promise<voi
         );
         logErrorRollup("ClubSpark", cs.errors);
         logChanges("ClubSpark", cs.changes);
-        allChanges.push(...cs.changes);
+        fastChanges.push(...cs.changes);
         await stampClock("clubspark");
       } catch (error) {
         console.error("ClubSpark poll failed (non-fatal):", error);
       }
     }
 
+    // Before the sweep: a court found just now may be gone by the time it finishes.
+    await notify(fastChanges);
+
     // Periodic full sweep — fixed-cost false-negative discovery + dashboard floor,
     // throttled to SWEEP_INTERVAL_HOURS. Site-wins across every Courtside
     // venue-day; the only mechanism that catches slots the feed wrongly hides.
     if (await availabilityDue("sweep", SWEEP_INTERVAL_HOURS * 3600_000)) {
       try {
+        const startedAt = Date.now();
         const sweep = await fullSweep({ persist: true });
         console.log(
           `Full sweep: ${sweep.venueDays} venue-days, ${sweep.slotsScraped} slots, ` +
@@ -340,16 +359,12 @@ export async function runFeedIngest(opts: { force?: boolean } = {}): Promise<voi
         );
         logErrorRollup("sweep", sweep.errors);
         logChanges("sweep", sweep.changes);
-        allChanges.push(...sweep.changes);
         await stampClock("sweep");
+        await notify(sweep.changes);
+        await sendScrapeFailureAlert({ ...sweep, durationMs: Date.now() - startedAt });
       } catch (error) {
         console.error("Full sweep failed (non-fatal):", error);
       }
-    }
-
-    if (allChanges.length > 0) {
-      console.log(`Notifying on ${allChanges.length} transition(s) across clocks`);
-      await notifyUsers(allChanges);
     }
 
     // Housekeeping on its own slow clock (retention + VACUUM), so a fast tick

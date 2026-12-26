@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { SlotChange } from "../differ";
-import type { ScrapeStats } from "./email";
 
 // Mock resend before the module under test imports it. A class (not a
 // vi.fn().mockImplementation) so `new Resend()` is always a valid constructor —
@@ -21,23 +20,6 @@ function change(over: Partial<SlotChange> = {}): SlotChange {
     court: "Court 1",
     oldStatus: "booked",
     newStatus: "available",
-    ...over,
-  };
-}
-
-function makeStats(over: Partial<ScrapeStats> = {}): ScrapeStats {
-  return {
-    durationMs: 1000,
-    durationFormatted: "1.0s",
-    totalRequests: 10,
-    totalBytes: 1024,
-    totalBytesFormatted: "1KB",
-    venuesTotal: 10,
-    venuesSuccess: 10,
-    venuesFailed: 0,
-    datesScraped: 8,
-    slotsScraped: 100,
-    failedVenues: [],
     ...over,
   };
 }
@@ -71,6 +53,12 @@ describe("formatSlotChangesForEmail", () => {
     expect(html).toContain("A &amp; B");
     // 10am should be rendered before 6pm after the time sort
     expect(html.indexOf("10am")).toBeLessThan(html.indexOf("6pm"));
+  });
+
+  it("links to the configured app", async () => {
+    vi.stubEnv("AUTH_URL", "https://app.test");
+    const { formatSlotChangesForEmail } = await import("./email");
+    expect(formatSlotChangesForEmail([change()]).html).toContain('href="https://app.test/dashboard?tab=settings"');
   });
 
   it("renders the price when present", async () => {
@@ -117,33 +105,5 @@ describe("sendEmail", () => {
 
     const { sendEmail } = await import("./email");
     await expect(sendEmail("to@test.com", "s", "h")).rejects.toThrow("Resend error: domain not verified");
-  });
-});
-
-describe("sendScrapeSummary", () => {
-  it("returns false when resend/admin aren't configured", async () => {
-    const { sendScrapeSummary } = await import("./email");
-    expect(await sendScrapeSummary(makeStats())).toBe(false);
-  });
-
-  it("returns false when LOG_SCRAPE_SUMMARY isn't 'true'", async () => {
-    vi.stubEnv("RESEND_API_KEY", "test-key");
-    vi.stubEnv("EMAIL_FROM", "noreply@test.com");
-    vi.stubEnv("ADMIN_EMAIL", "admin@test.com");
-    vi.stubEnv("LOG_SCRAPE_SUMMARY", "false");
-    const { sendScrapeSummary } = await import("./email");
-    expect(await sendScrapeSummary(makeStats())).toBe(false);
-  });
-
-  it("sends and returns true when enabled", async () => {
-    vi.stubEnv("RESEND_API_KEY", "test-key");
-    vi.stubEnv("EMAIL_FROM", "noreply@test.com");
-    vi.stubEnv("ADMIN_EMAIL", "admin@test.com");
-    vi.stubEnv("LOG_SCRAPE_SUMMARY", "true");
-    mockEmailSend.mockResolvedValue({ error: null });
-
-    const { sendScrapeSummary } = await import("./email");
-    expect(await sendScrapeSummary(makeStats({ venuesFailed: 2, venuesSuccess: 8 }))).toBe(true);
-    expect(mockEmailSend).toHaveBeenCalledTimes(1);
   });
 });

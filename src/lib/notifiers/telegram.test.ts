@@ -37,6 +37,24 @@ describe("formatSlotChangesForTelegram", () => {
     expect(msg).toContain("🔗 Book online to reserve your slot");
   });
 
+  it("puts each date under its own heading, with all of its times", async () => {
+    const { formatSlotChangesForTelegram } = await import("./telegram");
+    const msg = formatSlotChangesForTelegram([
+      change({ date: "2026-07-18", time: "5pm" }),
+      change({ date: "2026-07-19", time: "5pm" }),
+      change({ date: "2026-07-18", time: "6pm" }),
+    ]);
+    expect(msg.split("\n").slice(2, -1)).toEqual([
+      expect.stringMatching(/Victoria Park.*18 Jul/),
+      "  • 5pm - Court 1",
+      "  • 6pm - Court 1",
+      "",
+      expect.stringMatching(/Victoria Park.*19 Jul/),
+      "  • 5pm - Court 1",
+      "",
+    ]);
+  });
+
   it("escapes HTML-significant characters in venue names", async () => {
     const { formatSlotChangesForTelegram } = await import("./telegram");
     const msg = formatSlotChangesForTelegram([change({ venueName: "A & B <club>" })]);

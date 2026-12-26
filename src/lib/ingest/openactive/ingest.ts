@@ -195,18 +195,6 @@ export async function ingestFacilities(opts: { startCursor?: string; dryRun?: bo
 // Slot ingestion
 // ============================================================================
 
-export interface SlotIngestSummary {
-  pages: number;
-  updated: number; // updated slot items seen across the walk
-  deleted: number; // deleted slot items seen
-  resolved: number; // updated slots whose court mapped to a known London court
-  unresolved: number; // updated slots we couldn't place (court not in DB / not London)
-  unresolvedBy: UnresolvedBreakdown; // why they didn't resolve (foreign vs real gap)
-  slotsUpserted: number; // rows written (0 unless persist)
-  cursor: string;
-  persist: boolean;
-}
-
 interface CourtRef {
   courtId: number;
   venueId: number;
@@ -258,9 +246,7 @@ async function loadCourtIndex(): Promise<Map<string, CourtRef>> {
   return idx;
 }
 
-/** Build the `slots` upsert values for one resolved feed slot. Shared by the
- * bulk backfill (`ingestSlots`) and the delta poller (`pollSlots`) so both write
- * identical rows (same court label, same status vocabulary). */
+/** Build the `slots` upsert values for one resolved feed slot. */
 function slotRowValues(court: CourtRef, s: ParsedSlot, date: string, time: string) {
   const status = feedSlotStatus(s.remainingUses);
   const courtLabel = court.courtName ?? `Court ${court.courtNumber ?? "?"}`;
@@ -306,80 +292,6 @@ async function upsertSlotRow(values: SlotRowValues): Promise<void> {
         updatedAt: values.updatedAt,
       },
     });
-}
-
-/**
- * Walk the `individual-facility-use-slots` feed and (optionally) persist slots
- * into the `slots` table, resolving each slot to a court via the `courts` table.
- *
- * `persist` defaults to FALSE. In Phase 2 the HTML scraper still owns the `slots`
- * table (it upserts by `venue_id,date,time,court` and prunes rows it didn't
- * scrape), so writing feed slots concurrently would fight the scraper. Run this
- * read-only to validate resolution; the parity script (`scripts/parity-openactive.ts`)
- * is the gate. Flip `persist` on at the Phase 3 cutover once the scraper is gone.
- *
- * Requires `courts` to be populated first (run `ingestFacilities()`); slots whose
- * court isn't in the index are counted as `unresolved` and skipped, as are slots
- * whose court IS indexed but flagged `non_tennis` (`excludedNonTennis`). Unlike
- * `pollSlots` this does NOT heal-and-retry unmapped courts: a backfill is
- * re-runnable and follows a facility ingest anyway, so a mid-walk re-seed would
- * only add churn.
- */
-export async function ingestSlots(
-  opts: { startCursor?: string; persist?: boolean; paceMs?: number; maxPages?: number } = {}
-): Promise<SlotIngestSummary> {
-  const persist = opts.persist ?? false;
-  const courtIndex = await loadCourtIndex();
-  const tracked = trackedFacilityIds(courtIndex);
-
-  // Reduce the walk to the latest state per slot (updated wins; deleted drops).
-  const { latest, deleted, walk } = await collectLatest<Record<string, unknown>>(
-    opts.startCursor ?? FEED_SLOTS,
-    { paceMs: opts.paceMs ?? 350, maxPages: opts.maxPages ?? 5000, label: "slots backfill" }
-  );
-
-  let updated = 0;
-  let resolved = 0;
-  let unresolved = 0;
-  const unresolvedBy = newBreakdown();
-  let slotsUpserted = 0;
-
-  for (const it of latest.values()) {
-    updated++;
-    const s = parseSlot(it.data ?? {});
-    if (!s) { unresolved++; unresolvedBy.badData++; continue; }
-    const court = courtIndex.get(s.courtExternalId);
-    if (!court) { unresolved++; unresolvedBy[unresolvedReason(s.courtExternalId, tracked)]++; continue; }
-    // Seeded-but-flagged court: bail before any parsing/writing so an excluded
-    // court can never produce a `slots` row (it only resolves so it can be
-    // counted as a deliberate exclusion rather than a seeding gap).
-    if (court.nonTennis) { unresolved++; unresolvedBy.excludedNonTennis++; continue; }
-    const date = localDate(s.startsAt);
-    const time = hourLabel(s.startsAt);
-    if (!time) { unresolved++; unresolvedBy.noTime++; continue; }
-    resolved++;
-    if (!persist) continue;
-
-    const { values } = slotRowValues(court, s, date, time);
-    await upsertSlotRow(values);
-    slotsUpserted++;
-  }
-
-  if (persist) {
-    await upsertFeedState("openactive", SLOT_FEED, { nextCursor: walk.cursor });
-  }
-
-  return {
-    pages: walk.pages,
-    updated,
-    deleted,
-    resolved,
-    unresolved,
-    unresolvedBy,
-    slotsUpserted,
-    cursor: walk.cursor,
-    persist,
-  };
 }
 
 // ============================================================================
@@ -432,8 +344,8 @@ type SlotOutcome = "resolved" | "excludedNonTennis" | "unmappedOrForeign" | "noT
  * writes court labels as "Court N" whereas the retiring HTML scraper wrote
  * "Tennis court N"; those are different values under the (venue,date,time,court)
  * unique key, so running both writers at once would create duplicate rows. The
- * cutover procedure is: retire the scraper, truncate `slots`, run
- * `ingestSlots({ persist: true })` once to backfill, then start `pollSlots`.
+ * cutover procedure is: retire the scraper, truncate `slots`, then start
+ * `pollSlots`, whose first run backfills.
  *
  * Requires `courts` populated first (run `ingestFacilities()`); slots whose court
  * isn't in the index are counted `unresolved` and skipped. A slot whose court IS
@@ -454,7 +366,7 @@ type SlotOutcome = "resolved" | "excludedNonTennis" | "unmappedOrForeign" | "noT
  * NOTE on deletes: an RPDE "deleted" item carries only an id (no data), and the
  * `slots` table isn't keyed by the feed slot id, so a delete can't be mapped back
  * to a row here. Deletes are counted for observability but not applied; stale
- * feed-dropped rows are swept by the daily full sweep (Clock 3) and age-based
+ * feed-dropped rows are swept by the periodic full sweep and age-based
  * cleanup. (Storing the slot @id on the row would let us prune precisely later.)
  */
 export async function pollSlots(

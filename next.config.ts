@@ -1,6 +1,15 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The admin UI lives in the dashboard. Keep old /admin links (bookmarks,
+  // already-sent emails) working.
+  async redirects() {
+    const tab = (adminTab: string) => `/dashboard?tab=admin&adminTab=${adminTab}`;
+    return [
+      { source: '/admin', destination: tab('overview'), permanent: false },
+      { source: '/admin/:tab(users|requests|system)', destination: tab(':tab'), permanent: false },
+    ];
+  },
   async headers() {
     return [
       {

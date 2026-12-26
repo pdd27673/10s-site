@@ -22,20 +22,19 @@ npm run db:generate  # Generate migrations from schema changes
 npm run db:migrate   # Apply migrations to database
 npm run db:push      # Push schema changes directly (dev only)
 npm run db:studio    # Open Drizzle Studio (database GUI)
-npm run db:seed      # Seed database with test user and venues
+npm run db:seed-venues  # Load venue addresses and coordinates
 ```
 
 ### Scripts
 ```bash
 npm run maintain     # Run maintenance tasks
-npm run soak-test    # Run soak/load testing
 npx tsx scripts/poll-slots-preview.ts  # Read-only preview of the feed head-poll
 ```
 
 ### Manual Testing
 ```bash
 # Trigger a full ingest cycle via API
-curl http://localhost:3000/api/cron/scrape
+curl -X POST http://localhost:3000/api/cron/scrape
 
 # Check health
 curl http://localhost:3000/api/health
@@ -50,7 +49,7 @@ curl "http://localhost:3000/api/availability?venue=victoria-park&date=2025-01-21
 - **Frontend/Backend**: Next.js 16 (App Router, React 19)
 - **Database**: Railway Postgres with Drizzle ORM (node-postgres)
 - **Ingestion**: OpenActive RPDE feed (primary) + Cheerio HTML scrape (full sweep + confirm-on-notify backstop)
-- **Notifications**: Telegram Bot API, Gmail via Nodemailer
+- **Notifications**: Telegram Bot API, email via Resend
 - **Deployment**: Railway (recommended)
 
 ### Core Components
@@ -66,10 +65,6 @@ curl "http://localhost:3000/api/availability?venue=victoria-park&date=2025-01-21
   Courtside venue-day, throttled to `SWEEP_INTERVAL_HOURS` (default 2). The only
   false-negative discovery mechanism + dashboard-correctness net; FIXED cost,
   independent of watcher count.
-- Retired from the live tick (kept as read-only diagnostics + `scripts/reconcile-*`):
-  the watch-targeted `reconcileWatchedVenueDays` clock and its `computePendingSet`
-  planner — its bandwidth scaled with watch demand, which the fixed-cost sweep
-  now covers.
 - Scrapers (`src/lib/scrapers/courtside.ts`) return structured slot data
   (venue, date, time, court, status, price) for the sweep and confirm-on-notify
 
@@ -108,7 +103,7 @@ curl "http://localhost:3000/api/availability?venue=victoria-park&date=2025-01-21
 ### API Routes
 
 **Public**
-- `GET /api/venues` - List all 7 venues
+- `GET /api/venues` - List all venues
 - `GET /api/availability?venue=<slug>&date=<YYYY-MM-DD>` - Get slots
 - `GET /api/health` - Health check endpoint
 
@@ -121,8 +116,7 @@ curl "http://localhost:3000/api/availability?venue=victoria-park&date=2025-01-21
 **Cron Job**
 - `POST /api/cron/scrape` - Trigger scraping job
   - Protected by `Authorization: Bearer <CRON_SECRET>` in production
-  - GET allowed in development mode for easy testing
-  - Scrapes all venues for next 7 days, detects changes, sends notifications
+  - Runs one ingest tick (production uses the worker, `npm run worker`)
 
 ## Development Workflow
 
@@ -132,25 +126,19 @@ npm install
 cp .env.example .env
 # Edit .env with your credentials
 npm run db:migrate
-npm run db:seed
+npx tsx scripts/maintain.ts add-user
 npm run dev
 ```
 
 ### Adding Users
-Edit `scripts/seed.ts` with real email/Telegram chat ID, then:
 ```bash
-npx tsx scripts/seed.ts
-```
-
-Or use sqlite3 directly:
-```bash
-sqlite3 data/tennis.db
-INSERT INTO users (email) VALUES ('user@example.com');
+npx tsx scripts/maintain.ts add-user
+npx tsx scripts/maintain.ts allow-user <email>
 ```
 
 ### Testing Ingest Changes
 ```bash
-npx tsx scripts/reconcile-run-preview.ts  # Read-only preview of a reconcile run
+npx tsx scripts/sweep-preview.ts  # Read-only preview of a full sweep
 ```
 
 ### Testing Notifications
@@ -171,29 +159,12 @@ await sendTelegramMessage('YOUR_CHAT_ID', 'Test notification');
 ## Deployment Notes
 
 ### Railway (Recommended)
-- **Critical**: Add persistent volume mounted at `/app/data` for SQLite
-- Set `DATABASE_URL=file:./data/tennis.db`
-- Set all env vars in Railway dashboard
-- Use Railway cron or external service (cron-job.org) to trigger `/api/cron/scrape` every 10 minutes
+- Two services share one Postgres: the web app (`railway.json`, applies migrations on
+  start) and the ingestion worker (`railway.worker.json`, single instance)
+- Set all env vars in the Railway dashboard, per service
 
 ### Environment Variables
-```
-DATABASE_URL=file:./data/tennis.db
-CRON_SECRET=<random-secret>
-TELEGRAM_BOT_TOKEN=<from-@BotFather>
-GMAIL_USER=<your-gmail>
-GMAIL_APP_PASSWORD=<16-char-app-password>  # NOT regular password, use App Password
-NEXT_PUBLIC_APP_URL=<your-deployment-url>
-```
-
-### Cron Setup
-External cron service should POST to:
-```
-URL: https://your-app.railway.app/api/cron/scrape
-Method: POST
-Header: Authorization: Bearer <CRON_SECRET>
-Schedule: */10 7-22 * * *  # Every 10 min, 7am-10pm
-```
+See `.env.example`.
 
 ## Venue Information
 
@@ -210,9 +181,8 @@ Slug format matches tennistowerhamlets.com URL structure.
 
 ## Important Notes
 
-- SQLite uses WAL mode for better concurrency, but avoid running multiple scrapers simultaneously
+- Run only one ingestion worker at a time
 - The scraper only notifies on status changes TO "available" (not FROM available)
-- Time format: slots use "5pm", "6pm" format; watches store JSON arrays of these times
+- Time format: slots are labelled "7pm", watches store "19:00", `notification_log` keys use minutes (1140). Compare through `src/lib/time.ts` and `src/lib/slot-key.ts`, never as strings
 - Notification deduplication: same slot won't notify same user+channel twice (via `notification_log`)
-- Gmail requires App Password with 2FA enabled (not regular password)
 - Telegram chat ID can be found via `https://api.telegram.org/bot<TOKEN>/getUpdates` after messaging the bot

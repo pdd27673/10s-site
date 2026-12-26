@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { users, notificationLog, slots, venues } from "@/lib/schema";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, inArray } from "drizzle-orm";
+import { parseSlotKey, slotKeyOf } from "@/lib/slot-key";
 
 export async function GET() {
   try {
@@ -45,63 +46,52 @@ export async function GET() {
       return NextResponse.json({ matches: [] });
     }
 
-    // Load all venues for lookup
-    const allVenues = await db.select().from(venues);
-    const venueBySlug = Object.fromEntries(allVenues.map((v) => [v.slug, v]));
+    const alerts = uniqueLogs.flatMap((log) => {
+      const slot = parseSlotKey(log.slotKey);
+      return slot ? [{ log, slot }] : [];
+    });
 
+    const venueRows = await db
+      .select()
+      .from(venues)
+      .where(inArray(venues.slug, alerts.map(({ slot }) => slot.venue)));
+    const venueBySlug = new Map(venueRows.map((v) => [v.slug, v]));
+
+    // Current status of every alerted court-hour, loaded in one query and keyed
+    // the same way as the log so the two can't disagree on time format.
     const today = new Date().toISOString().split("T")[0];
+    const slotRows = await db
+      .select({ venue: venues.slug, date: slots.date, time: slots.time, court: slots.court, status: slots.status })
+      .from(slots)
+      .innerJoin(venues, eq(slots.venueId, venues.id))
+      .where(
+        and(
+          inArray(slots.venueId, venueRows.map((v) => v.id)),
+          inArray(slots.date, alerts.map(({ slot }) => slot.date).filter((date) => date >= today))
+        )
+      );
+    const statusByKey = new Map(slotRows.map((s) => [slotKeyOf(s), s.status]));
 
-    // Enrich each log entry with current slot status
-    const matches = await Promise.all(
-      uniqueLogs.map(async (log) => {
-        const parts = log.slotKey.split(":");
-        if (parts.length < 4) return null;
-        const [venueSlug, date, time, ...courtParts] = parts;
-        const court = courtParts.join(":"); // court names can contain colons
-
-        const venue = venueBySlug[venueSlug];
-        if (!venue) return null;
-
-        const isExpired = date < today;
-
-        let currentStatus: string = "unknown";
-
-        if (!isExpired) {
-          const slot = await db
-            .select()
-            .from(slots)
-            .where(
-              and(
-                eq(slots.venueId, venue.id),
-                eq(slots.date, date),
-                eq(slots.time, time),
-                eq(slots.court, court)
-              )
-            )
-            .limit(1);
-
-          currentStatus = slot[0]?.status ?? "unknown";
-        } else {
-          currentStatus = "expired";
-        }
-
-        return {
+    const matches = alerts.flatMap(({ log, slot }) => {
+      const venue = venueBySlug.get(slot.venue);
+      if (!venue) return [];
+      const isExpired = slot.date < today;
+      return [
+        {
           slotKey: log.slotKey,
           sentAt: log.sentAt,
-          venueSlug,
+          venueSlug: slot.venue,
           venueName: venue.name,
-          date,
-          time,
-          court,
-          currentStatus,
+          date: slot.date,
+          time: slot.time,
+          court: slot.court,
+          currentStatus: isExpired ? "expired" : statusByKey.get(slotKeyOf(slot)) ?? "unknown",
           isExpired,
-        };
-      })
-    );
-
-    return NextResponse.json({
-      matches: matches.filter(Boolean),
+        },
+      ];
     });
+
+    return NextResponse.json({ matches });
   } catch (error) {
     console.error("Error fetching user matches:", error);
     return NextResponse.json(

@@ -1,5 +1,5 @@
 /**
- * Clock 3 smoke test: run `fullSweep` READ-ONLY against the configured DB. Scrapes
+ * Full sweep smoke test: run `fullSweep` READ-ONLY against the configured DB. Scrapes
  * EVERY active Courtside venue-day across the window (real HTTP requests) but
  * writes nothing to `slots`, advances no cursor, and fires no notification.
  *

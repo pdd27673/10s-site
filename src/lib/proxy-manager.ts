@@ -7,7 +7,6 @@ class ProxyManager {
   private username: string | null = null;
   private password: string | null = null;
   private requestCount = 0;
-  private sessionCount = 0;
   private totalBytes = 0;
   private initialized = false;
 
@@ -48,37 +47,12 @@ class ProxyManager {
     return new HttpsProxyAgent(proxyUrl);
   }
 
-  createStickySession(): { agent: HttpsProxyAgent<string>; sessionId: string } | null {
-    if (!this.initialized) {
-      this.initialize();
-    }
-
-    if (!this.host || !this.username || !this.password) {
-      return null;
-    }
-
-    this.sessionCount++;
-    this.requestCount++;
-
-    const sessionId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const stickyUsername = `${this.username}-session-${sessionId}`;
-    const proxyUrl = `http://${stickyUsername}:${this.password}@${this.host}:${this.port}`;
-
-    console.log(`🔗 Sticky session #${this.sessionCount} (${sessionId.slice(-6)})`);
-
-    return {
-      agent: new HttpsProxyAgent(proxyUrl),
-      sessionId,
-    };
-  }
-
   trackBytes(bytes: number) {
     this.totalBytes += bytes;
   }
 
   resetStats() {
     this.requestCount = 0;
-    this.sessionCount = 0;
     this.totalBytes = 0;
   }
 
@@ -90,46 +64,8 @@ class ProxyManager {
       configured: !!(this.host && this.username && this.password),
       initialized: this.initialized,
       totalRequests: this.requestCount,
-      totalSessions: this.sessionCount,
       totalBytes: this.totalBytes,
     };
-  }
-
-  async testConnection(): Promise<{ success: boolean; ip?: string; error?: string; direct?: string }> {
-    if (!this.initialized) {
-      this.initialize();
-    }
-
-    try {
-      console.log(`🧪 Testing direct connection...`);
-      const directResponse = await got("https://api.ipify.org?format=json", {
-        headers: { "User-Agent": "curl/7.88.1" },
-        timeout: { request: 10000 },
-      }).json<{ ip: string }>();
-      console.log(`   Direct IP: ${directResponse.ip}`);
-
-      const agent = this.getAgent();
-      if (!agent) {
-        return { success: false, error: "Proxy not configured", direct: directResponse.ip };
-      }
-
-      console.log(`🧪 Testing proxy connection...`);
-      const proxyResponse = await got("https://api.ipify.org?format=json", {
-        agent: { https: agent },
-        headers: { "User-Agent": "curl/7.88.1" },
-        timeout: { request: 15000 },
-      }).json<{ ip: string }>();
-      console.log(`   Proxy IP: ${proxyResponse.ip}`);
-
-      const success = directResponse.ip !== proxyResponse.ip;
-      console.log(success ? `✅ Proxy working! IPs differ.` : `❌ Proxy NOT working! Same IP.`);
-
-      return { success, ip: proxyResponse.ip, direct: directResponse.ip };
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      console.log(`❌ Proxy test failed: ${msg}`);
-      return { success: false, error: msg };
-    }
   }
 }
 

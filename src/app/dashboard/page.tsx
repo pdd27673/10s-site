@@ -4766,15 +4766,11 @@ function AdminDatabase({ showMessage }: { showMessage: (type: "success" | "error
         <div className="space-y-3">
           <div className="flex items-center justify-between py-2 border-b">
             <span className="text-sm font-medium text-[var(--text-2)]">Database Type</span>
-            <span className="text-sm">SQLite</span>
+            <span className="text-sm">PostgreSQL</span>
           </div>
           <div className="flex items-center justify-between py-2 border-b">
             <span className="text-sm font-medium text-[var(--text-2)]">ORM</span>
             <span className="text-sm">Drizzle ORM</span>
-          </div>
-          <div className="flex items-center justify-between py-2 border-b">
-            <span className="text-sm font-medium text-[var(--text-2)]">Database File</span>
-            <span className="text-sm font-mono text-xs">sqlite.db</span>
           </div>
           <div className="flex items-center justify-between py-2">
             <span className="text-sm font-medium text-[var(--text-2)]">Last Backup</span>

@@ -4,6 +4,7 @@ import { registrationRequests, users } from "@/lib/schema";
 import { eq } from "drizzle-orm";
 import { sendEmail } from "@/lib/notifiers/email";
 import { escapeHtml } from "@/lib/utils/html-escape";
+import { appUrl } from "@/lib/utils/app-url";
 
 // Simple rate limiting using in-memory store (for production, use Redis or similar)
 const rateLimitStore = new Map<string, { count: number; resetAt: number }>();
@@ -116,7 +117,7 @@ export async function POST(request: Request) {
               <li><strong>Reason:</strong> ${escapeHtml(reason)}</li>
             </ul>
             <p>
-              <a href="${process.env.NEXTAUTH_URL}/admin/requests" style="display: inline-block; padding: 10px 20px; background-color: #16a34a; color: white; text-decoration: none; border-radius: 5px;">
+              <a href="${escapeHtml(appUrl("/dashboard?tab=admin&adminTab=requests"))}" style="display: inline-block; padding: 10px 20px; background-color: #16a34a; color: white; text-decoration: none; border-radius: 5px;">
                 Review Request
               </a>
             </p>

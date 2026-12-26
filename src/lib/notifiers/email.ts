@@ -2,25 +2,14 @@ import { Resend } from "resend";
 import { SlotChange } from "../differ";
 import { getBookingUrl } from "../utils/link-helpers";
 import { escapeHtml } from "../utils/html-escape";
+import { appUrl } from "../utils/app-url";
 
-/**
- * Health stats for an ingestion run, consumed by the admin failure/summary
- * alerts below. Originally produced by the retired blind HTML scraper; kept here
- * (its only consumer) as the alert contract so the reconcile/sweep clocks can
- * feed it their own error counts when we wire ingestion-health alerts.
- */
-export interface ScrapeStats {
+/** Outcome of a full sweep, as reported in the admin failure alert. A "venue-day"
+ * is one booking page: one venue on one date. */
+export interface SweepHealth {
   durationMs: number;
-  durationFormatted: string;
-  totalRequests: number;
-  totalBytes: number;
-  totalBytesFormatted: string;
-  venuesTotal: number;
-  venuesSuccess: number;
-  venuesFailed: number;
-  datesScraped: number;
-  slotsScraped: number;
-  failedVenues: string[];
+  venueDays: number;
+  errors: { venueSlug: string; error: string }[];
 }
 
 // Admin email for scrape alerts
@@ -162,7 +151,7 @@ export function formatSlotChangesForEmail(changes: SlotChange[]): {
           You're receiving this because you set up a tennis court alert.
         </p>
         <p style="margin: 0; color: #9ca3af; font-size: 12px;">
-          Manage your alerts in your <a href="${process.env.NEXTAUTH_URL || "https://your-app.com"}/dashboard?tab=settings" style="color: #16a34a; text-decoration: underline;">dashboard</a>
+          Manage your alerts in your <a href="${appUrl("/dashboard?tab=settings")}" style="color: #16a34a; text-decoration: underline;">dashboard</a>
         </p>
       </div>
     </div>
@@ -172,10 +161,10 @@ export function formatSlotChangesForEmail(changes: SlotChange[]): {
 }
 
 /**
- * Send admin alert when scrape failures exceed threshold.
+ * Send admin alert when the share of failed venue-days reaches the threshold.
  * Requires ADMIN_EMAIL env var to be set.
  */
-export async function sendScrapeFailureAlert(stats: ScrapeStats): Promise<boolean> {
+export async function sendScrapeFailureAlert(sweep: SweepHealth): Promise<boolean> {
   if (!resend || !ADMIN_EMAIL) {
     if (!ADMIN_EMAIL) {
       console.warn("Admin alerting not configured (missing ADMIN_EMAIL)");
@@ -183,8 +172,8 @@ export async function sendScrapeFailureAlert(stats: ScrapeStats): Promise<boolea
     return false;
   }
 
-  const totalTasks = stats.venuesSuccess + stats.venuesFailed;
-  const failureRate = totalTasks > 0 ? (stats.venuesFailed / totalTasks) * 100 : 0;
+  const failed = sweep.errors.length;
+  const failureRate = sweep.venueDays > 0 ? (failed / sweep.venueDays) * 100 : 0;
 
   // Only alert if failure rate exceeds threshold
   if (failureRate < FAILURE_ALERT_THRESHOLD) {
@@ -209,32 +198,37 @@ export async function sendScrapeFailureAlert(stats: ScrapeStats): Promise<boolea
         <div style="background: white; padding: 16px; border-radius: 8px; margin-bottom: 16px;">
           <h3 style="margin: 0 0 12px 0; color: #374151;">📊 Stats</h3>
           <ul style="margin: 0; padding-left: 20px; color: #4b5563;">
-            <li>Duration: <strong>${stats.durationFormatted}</strong></li>
-            <li>Data transferred: <strong>${stats.totalBytesFormatted}</strong></li>
-            <li>Success: <strong style="color: #16a34a;">${stats.venuesSuccess}/${totalTasks}</strong> (${(100 - failureRate).toFixed(1)}%)</li>
-            <li>Failed: <strong style="color: #dc2626;">${stats.venuesFailed}/${totalTasks}</strong> (${failureRate.toFixed(1)}%)</li>
+            <li>Duration: <strong>${(sweep.durationMs / 1000).toFixed(1)}s</strong></li>
+            <li>Booking pages read: <strong style="color: #16a34a;">${sweep.venueDays - failed}/${sweep.venueDays}</strong> (${(100 - failureRate).toFixed(1)}%)</li>
+            <li>Failed: <strong style="color: #dc2626;">${failed}/${sweep.venueDays}</strong> (${failureRate.toFixed(1)}%)</li>
           </ul>
         </div>
   `;
 
-  if (stats.failedVenues.length > 0) {
-    html += `
+  // One line per venue and reason: a blocked site fails every date the same way.
+  const byReason = new Map<string, number>();
+  for (const e of sweep.errors) {
+    const line = `${e.venueSlug}: %n× ${e.error}`;
+    byReason.set(line, (byReason.get(line) ?? 0) + 1);
+  }
+  const lines = [...byReason].map(([line, n]) => line.replace("%n", String(n)));
+  const maxToShow = 15;
+
+  html += `
         <div style="background: white; padding: 16px; border-radius: 8px;">
-          <h3 style="margin: 0 0 12px 0; color: #374151;">❌ Failed Venues</h3>
+          <h3 style="margin: 0 0 12px 0; color: #374151;">❌ Failures</h3>
           <ul style="margin: 0; padding-left: 20px; color: #4b5563; font-family: monospace; font-size: 13px;">
-    `;
-    const maxToShow = 15;
-    for (const venue of stats.failedVenues.slice(0, maxToShow)) {
-      html += `<li style="margin: 4px 0;">${venue}</li>`;
-    }
-    if (stats.failedVenues.length > maxToShow) {
-      html += `<li style="margin: 4px 0; color: #9ca3af;">... and ${stats.failedVenues.length - maxToShow} more</li>`;
-    }
-    html += `
+  `;
+  for (const line of lines.slice(0, maxToShow)) {
+    html += `<li style="margin: 4px 0;">${escapeHtml(line)}</li>`;
+  }
+  if (lines.length > maxToShow) {
+    html += `<li style="margin: 4px 0; color: #9ca3af;">... and ${lines.length - maxToShow} more</li>`;
+  }
+  html += `
           </ul>
         </div>
-    `;
-  }
+  `;
 
   html += `
       </div>
@@ -251,51 +245,6 @@ export async function sendScrapeFailureAlert(stats: ScrapeStats): Promise<boolea
     return true;
   } catch (error) {
     console.error("Failed to send admin alert:", error);
-    return false;
-  }
-}
-
-/**
- * Send a scrape summary to admin (optional, for monitoring).
- */
-export async function sendScrapeSummary(stats: ScrapeStats): Promise<boolean> {
-  if (!resend || !ADMIN_EMAIL) {
-    return false;
-  }
-
-  // Only send summary if LOG_SCRAPE_SUMMARY is enabled
-  if (process.env.LOG_SCRAPE_SUMMARY !== "true") {
-    return false;
-  }
-
-  const totalTasks = stats.venuesSuccess + stats.venuesFailed;
-  const successRate = totalTasks > 0 ? (stats.venuesSuccess / totalTasks) * 100 : 0;
-
-  const subject = `📊 Scrape Summary: ${stats.slotsScraped} slots in ${stats.durationFormatted}`;
-
-  const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-      <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 20px;">
-        <h1 style="color: #16a34a; font-size: 24px; margin: 0 0 16px 0;">📊 Scrape Summary</h1>
-
-        <div style="background: white; padding: 16px; border-radius: 8px;">
-          <ul style="margin: 0; padding-left: 20px; color: #4b5563;">
-            <li>⏱ Duration: <strong>${stats.durationFormatted}</strong></li>
-            <li>📦 Data: <strong>${stats.totalBytesFormatted}</strong> (${stats.totalRequests} requests)</li>
-            <li>✅ Success: <strong>${stats.venuesSuccess}/${totalTasks}</strong> (${successRate.toFixed(0)}%)</li>
-            <li>🎾 Slots: <strong>${stats.slotsScraped}</strong></li>
-            ${stats.venuesFailed > 0 ? `<li>⚠️ Failures: <strong style="color: #dc2626;">${stats.venuesFailed}</strong></li>` : ""}
-          </ul>
-        </div>
-      </div>
-    </div>
-  `;
-
-  try {
-    await sendEmail(ADMIN_EMAIL, subject, html);
-    return true;
-  } catch (error) {
-    console.error("Failed to send scrape summary:", error);
     return false;
   }
 }

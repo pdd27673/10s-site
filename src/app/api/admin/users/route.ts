@@ -1,45 +1,30 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
 import { users, watches, notificationChannels } from "@/lib/schema";
 import { eq, count, sql } from "drizzle-orm";
 
 export async function GET() {
   try {
-    const session = await auth();
+    const { denied } = await requireAdmin();
+    if (denied) return denied;
 
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const [allUsers, watchCounts, channelCounts] = await Promise.all([
+      db.select().from(users),
+      db.select({ userId: watches.userId, count: count() }).from(watches).groupBy(watches.userId),
+      db
+        .select({ userId: notificationChannels.userId, count: count() })
+        .from(notificationChannels)
+        .groupBy(notificationChannels.userId),
+    ]);
+    const watchesByUser = new Map(watchCounts.map((c) => [c.userId, c.count]));
+    const channelsByUser = new Map(channelCounts.map((c) => [c.userId, c.count]));
 
-    // Check if user is admin
-    const user = await db.select().from(users).where(eq(users.email, session.user.email.toLowerCase())).limit(1);
-    if (!user[0] || !user[0].isAdmin) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-
-    // Get all users with watch and channel counts
-    const allUsers = await db.select().from(users);
-
-    const usersWithCounts = await Promise.all(
-      allUsers.map(async (user) => {
-        const [watchCount] = await db
-          .select({ count: count() })
-          .from(watches)
-          .where(eq(watches.userId, user.id));
-
-        const [channelCount] = await db
-          .select({ count: count() })
-          .from(notificationChannels)
-          .where(eq(notificationChannels.userId, user.id));
-
-        return {
-          ...user,
-          watchCount: watchCount.count,
-          channelCount: channelCount.count,
-        };
-      })
-    );
+    const usersWithCounts = allUsers.map((user) => ({
+      ...user,
+      watchCount: watchesByUser.get(user.id) ?? 0,
+      channelCount: channelsByUser.get(user.id) ?? 0,
+    }));
 
     return NextResponse.json({ users: usersWithCounts });
   } catch (error) {
@@ -50,17 +35,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    // Check if user is admin
-    const adminUser = await db.select().from(users).where(eq(users.email, session.user.email.toLowerCase())).limit(1);
-    if (!adminUser[0] || !adminUser[0].isAdmin) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const { denied } = await requireAdmin();
+    if (denied) return denied;
 
     const { email, name, isAllowed, isAdmin } = await request.json();
 

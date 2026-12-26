@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import type { DayTimes, Watch, WatchResponse, WatchesResponse } from "@pdd27673/10s-contract";
+import type { WatchResponse, WatchesResponse } from "@pdd27673/10s-contract";
 import { db } from "@/lib/db";
 import { watches, venues } from "@/lib/schema";
 import { eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { normalizeDayTimes } from "@/lib/time";
+import { findWatches } from "@/lib/watches";
 
 // GET /api/watches - List user's watches
 export async function GET() {
@@ -13,52 +14,9 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const userId = parseInt(session.user.id);
-  const allWatches = await db.query.watches.findMany({
-    where: eq(watches.userId, userId),
-  });
-
-  // Enrich with venue info
-  const enriched = await Promise.all(
-    allWatches.map(async (watch) => {
-      let venue = null;
-      if (watch.venueId) {
-        venue = await db.query.venues.findFirst({
-          where: eq(venues.id, watch.venueId),
-        });
-      }
-
-      // Support both new dayTimes and legacy weekday/weekend fields
-      let dayTimes: DayTimes | null = null;
-      if (watch.dayTimes) {
-        dayTimes = JSON.parse(watch.dayTimes) as DayTimes;
-      } else if (watch.weekdayTimes || watch.weekendTimes) {
-        // Convert legacy format to new format
-        const weekday = watch.weekdayTimes ? JSON.parse(watch.weekdayTimes) : [];
-        const weekend = watch.weekendTimes ? JSON.parse(watch.weekendTimes) : [];
-        dayTimes = {
-          monday: weekday,
-          tuesday: weekday,
-          wednesday: weekday,
-          thursday: weekday,
-          friday: weekday,
-          saturday: weekend,
-          sunday: weekend,
-        };
-      }
-
-      const item: Watch = {
-        id: watch.id,
-        userId: watch.userId,
-        venue: venue ? { slug: venue.slug, name: venue.name } : null,
-        dayTimes,
-        active: Boolean(watch.active),
-      };
-      return item;
-    })
-  );
-
-  const response: WatchesResponse = { watches: enriched };
+  const response: WatchesResponse = {
+    watches: await findWatches(eq(watches.userId, parseInt(session.user.id))),
+  };
   return NextResponse.json(response);
 }
 
@@ -84,7 +42,7 @@ export async function POST(request: Request) {
     if (venue) venueId = venue.id;
   }
 
-  const [watch] = await db
+  const [created] = await db
     .insert(watches)
     .values({
       userId,
@@ -92,24 +50,9 @@ export async function POST(request: Request) {
       dayTimes: dayTimes ? JSON.stringify(dayTimes) : null,
       active: 1,
     })
-    .returning();
+    .returning({ id: watches.id });
 
-  // Enrich with venue info and filter response (same format as GET endpoint)
-  let venue = null;
-  if (watch.venueId) {
-    venue = await db.query.venues.findFirst({
-      where: eq(venues.id, watch.venueId),
-    });
-  }
-
-  const response: WatchResponse = {
-    watch: {
-      id: watch.id,
-      userId: watch.userId,
-      venue: venue ? { slug: venue.slug, name: venue.name } : null,
-      dayTimes: watch.dayTimes ? (JSON.parse(watch.dayTimes) as DayTimes) : null,
-      active: Boolean(watch.active),
-    },
-  };
+  const [watch] = await findWatches(eq(watches.id, created.id));
+  const response: WatchResponse = { watch };
   return NextResponse.json(response);
 }
