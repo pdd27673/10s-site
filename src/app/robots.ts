@@ -1,7 +1,8 @@
 import { MetadataRoute } from 'next'
+import { appUrl } from '@/lib/utils/app-url'
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.NEXTAUTH_URL || 'https://timefor10s.com'
+  const baseUrl = appUrl()
   
   return {
     rules: [

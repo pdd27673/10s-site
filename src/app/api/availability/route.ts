@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import type { AvailabilityResponse } from "@pdd27673/10s-contract";
 import { db } from "@/lib/db";
-import { slots, venues } from "@/lib/schema";
-import { eq, and, desc, inArray } from "drizzle-orm";
+import { feedState, slots, venues } from "@/lib/schema";
+import { eq, and, inArray, max } from "drizzle-orm";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -54,15 +54,16 @@ export async function GET(request: Request) {
     .from(slots)
     .where(and(inArray(slots.venueId, venueIds), eq(slots.date, date)));
 
-  // Get the most recent updatedAt timestamp across all venues
-  const mostRecentSlots = await db
-    .select()
-    .from(slots)
-    .where(inArray(slots.venueId, venueIds))
-    .orderBy(desc(slots.updatedAt))
-    .limit(1);
-
-  const mostRecentSlot = mostRecentSlots[0] || null;
+  // Freshness: the latest slot write, or the latest snapshot poll if newer — a
+  // ClubSpark poll that finds nothing changed writes no slots (see pollClubSpark).
+  const [[slotFreshness], [pollFreshness]] = await Promise.all([
+    db.select({ at: max(slots.updatedAt) }).from(slots).where(inArray(slots.venueId, venueIds)),
+    db
+      .select({ at: max(feedState.lastPolledAt) })
+      .from(feedState)
+      .where(and(eq(feedState.source, "clubspark"), inArray(feedState.feed, foundSlugs))),
+  ]);
+  const lastUpdated = [slotFreshness.at, pollFreshness.at].filter((at) => at !== null).sort().at(-1) ?? null;
 
   // Create a map of venue ID to venue info for quick lookup
   const venueMap = new Map(venueRecords.map((v) => [v.id, v]));
@@ -90,7 +91,7 @@ export async function GET(request: Request) {
         bookingUrl: s.bookingUrl,
       };
     }),
-    lastUpdated: mostRecentSlot?.updatedAt || null,
+    lastUpdated,
   };
   return NextResponse.json(response);
 }

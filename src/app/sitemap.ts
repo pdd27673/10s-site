@@ -1,7 +1,8 @@
 import { MetadataRoute } from 'next'
+import { appUrl } from '@/lib/utils/app-url'
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = process.env.NEXTAUTH_URL || 'https://timefor10s.com'
+  const baseUrl = appUrl()
   
   return [
     {

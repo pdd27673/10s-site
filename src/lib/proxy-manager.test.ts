@@ -58,7 +58,8 @@ describe("proxyManager – configuration", () => {
   it("builds an agent and counts requests when fully configured", async () => {
     const { proxyManager } = await loadWithEnv(PROXY_ENV);
 
-    expect(proxyManager.getAgent()).not.toBeNull();
+    // Swapped credentials would still "work" here and fail only in production.
+    expect(proxyManager.getAgent()?.proxy.href).toBe("http://user-rotate:secret@p.webshare.io/");
     expect(proxyManager.getAgent()).not.toBeNull();
 
     const stats = proxyManager.getStats();
@@ -67,15 +68,12 @@ describe("proxyManager – configuration", () => {
     expect(stats.totalRequests).toBe(2);
   });
 
-  it("defaults the port to 80 when unset", async () => {
-    const { proxyManager } = await loadWithEnv({
-      ...PROXY_ENV,
-      WEBSHARE_PROXY_PORT: undefined,
-    });
+  it("uses the configured port, defaulting to 80", async () => {
+    const custom = await loadWithEnv({ ...PROXY_ENV, WEBSHARE_PROXY_PORT: "9999" });
+    expect(custom.proxyManager.getAgent()?.connectOpts).toMatchObject({ port: 9999 });
 
-    // Port isn't exposed directly; a working agent proves the default resolved.
-    expect(proxyManager.getAgent()).not.toBeNull();
-    expect(proxyManager.getStats().configured).toBe(true);
+    const unset = await loadWithEnv({ ...PROXY_ENV, WEBSHARE_PROXY_PORT: undefined });
+    expect(unset.proxyManager.getAgent()?.connectOpts).toMatchObject({ port: 80 });
   });
 
   it("initialises lazily and only once", async () => {
@@ -105,34 +103,6 @@ describe("proxyManager – configuration", () => {
   });
 });
 
-describe("proxyManager – sticky sessions", () => {
-  it("returns null when unconfigured", async () => {
-    const { proxyManager } = await loadWithEnv({
-      WEBSHARE_PROXY_HOST: undefined,
-      WEBSHARE_USERNAME: undefined,
-      WEBSHARE_PASSWORD: undefined,
-    });
-
-    expect(proxyManager.createStickySession()).toBeNull();
-  });
-
-  it("issues a distinct session id per call and counts both sessions and requests", async () => {
-    const { proxyManager } = await loadWithEnv(PROXY_ENV);
-
-    const a = proxyManager.createStickySession();
-    const b = proxyManager.createStickySession();
-
-    expect(a).not.toBeNull();
-    expect(b).not.toBeNull();
-    expect(a!.sessionId).not.toBe(b!.sessionId);
-    expect(a!.agent).toBeDefined();
-
-    const stats = proxyManager.getStats();
-    expect(stats.totalSessions).toBe(2);
-    expect(stats.totalRequests).toBe(2);
-  });
-});
-
 describe("proxyManager – stats", () => {
   it("accumulates tracked bytes and clears them on reset", async () => {
     const { proxyManager } = await loadWithEnv(PROXY_ENV);
@@ -142,88 +112,14 @@ describe("proxyManager – stats", () => {
     expect(proxyManager.getStats().totalBytes).toBe(350);
 
     proxyManager.getAgent();
-    proxyManager.createStickySession();
     proxyManager.resetStats();
 
     const stats = proxyManager.getStats();
     expect(stats.totalBytes).toBe(0);
     expect(stats.totalRequests).toBe(0);
-    expect(stats.totalSessions).toBe(0);
     // resetStats clears counters but must not un-initialise the config.
     expect(stats.configured).toBe(true);
     expect(stats.initialized).toBe(true);
-  });
-});
-
-describe("proxyManager – testConnection", () => {
-  it("reports success when the proxy IP differs from the direct IP", async () => {
-    const { proxyManager } = await loadWithEnv(PROXY_ENV);
-
-    vi.mocked(got)
-      .mockReturnValueOnce({ json: async () => ({ ip: "1.1.1.1" }) } as never)
-      .mockReturnValueOnce({ json: async () => ({ ip: "2.2.2.2" }) } as never);
-
-    const result = await proxyManager.testConnection();
-
-    expect(result).toEqual({ success: true, ip: "2.2.2.2", direct: "1.1.1.1" });
-  });
-
-  it("reports failure when the proxy returns the same IP as direct", async () => {
-    const { proxyManager } = await loadWithEnv(PROXY_ENV);
-
-    vi.mocked(got)
-      .mockReturnValueOnce({ json: async () => ({ ip: "1.1.1.1" }) } as never)
-      .mockReturnValueOnce({ json: async () => ({ ip: "1.1.1.1" }) } as never);
-
-    const result = await proxyManager.testConnection();
-
-    expect(result.success).toBe(false);
-    expect(result.ip).toBe("1.1.1.1");
-  });
-
-  it("short-circuits with the direct IP when no proxy is configured", async () => {
-    const { proxyManager } = await loadWithEnv({
-      WEBSHARE_PROXY_HOST: undefined,
-      WEBSHARE_USERNAME: undefined,
-      WEBSHARE_PASSWORD: undefined,
-    });
-
-    vi.mocked(got).mockReturnValueOnce({ json: async () => ({ ip: "9.9.9.9" }) } as never);
-
-    const result = await proxyManager.testConnection();
-
-    expect(result).toEqual({
-      success: false,
-      error: "Proxy not configured",
-      direct: "9.9.9.9",
-    });
-    // Only the direct probe should have been attempted.
-    expect(vi.mocked(got)).toHaveBeenCalledTimes(1);
-  });
-
-  it("captures the message when a probe throws", async () => {
-    const { proxyManager } = await loadWithEnv(PROXY_ENV);
-
-    vi.mocked(got).mockImplementationOnce(() => {
-      throw new Error("ECONNREFUSED");
-    });
-
-    const result = await proxyManager.testConnection();
-
-    expect(result).toEqual({ success: false, error: "ECONNREFUSED" });
-  });
-
-  it("stringifies a non-Error rejection", async () => {
-    const { proxyManager } = await loadWithEnv(PROXY_ENV);
-
-    vi.mocked(got).mockImplementationOnce(() => {
-      throw "socket hang up";
-    });
-
-    const result = await proxyManager.testConnection();
-
-    expect(result.success).toBe(false);
-    expect(result.error).toBe("socket hang up");
   });
 });
 

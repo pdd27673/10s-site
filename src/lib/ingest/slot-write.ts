@@ -1,6 +1,6 @@
 /**
  * Shared slot-write helper: the transition-detection half that every writer
- * (feed head-poll, ClubSpark poll, Courtside reconcile/sweep) had copy-pasted.
+ * (feed head-poll, ClubSpark poll, Courtside confirm/sweep) had copy-pasted.
  *
  * Each writer still owns its own UPSERT — they persist different column subsets
  * (the feed writes starts_at/remaining_uses/max_uses; the scrapers write only
@@ -15,14 +15,41 @@ import { and, eq } from "drizzle-orm";
 import { isNewlyAvailable } from "./openactive/parse";
 import type { SlotChange } from "../differ";
 
+interface IncomingSlot {
+  date: string;
+  time: string;
+  court: string;
+  status: string;
+  price?: string;
+}
+
+/** The `SlotChange` to notify on when `s` is a newly-available flip from
+ * `oldStatus`, else null. Pure — for writers that already hold the stored rows. */
+export function slotTransition(
+  oldStatus: string | null,
+  s: IncomingSlot,
+  meta: { venue: string; venueName: string }
+): SlotChange | null {
+  if (!isNewlyAvailable(oldStatus, s.status)) return null;
+  return {
+    venue: meta.venue,
+    venueName: meta.venueName,
+    date: s.date,
+    time: s.time,
+    court: s.court,
+    oldStatus,
+    newStatus: s.status,
+    price: s.price,
+  };
+}
+
 /**
- * Look up the current stored status for `(venueId, date, time, court)` and, when
- * the incoming `status` is a newly-available flip from it, return the `SlotChange`
- * to notify on (else `change: null`). Never writes — the caller upserts.
+ * `slotTransition` against the status currently stored for `(venueId, date, time,
+ * court)`. Never writes — the caller upserts.
  */
 export async function detectSlotTransition(
   venueId: number,
-  s: { date: string; time: string; court: string; status: string; price?: string },
+  s: IncomingSlot,
   meta: { venue: string; venueName: string }
 ): Promise<{ oldStatus: string | null; change: SlotChange | null }> {
   const existing = await db.query.slots.findFirst({
@@ -34,18 +61,5 @@ export async function detectSlotTransition(
     ),
   });
   const oldStatus = existing?.status ?? null;
-  if (!isNewlyAvailable(oldStatus, s.status)) return { oldStatus, change: null };
-  return {
-    oldStatus,
-    change: {
-      venue: meta.venue,
-      venueName: meta.venueName,
-      date: s.date,
-      time: s.time,
-      court: s.court,
-      oldStatus,
-      newStatus: s.status,
-      price: s.price,
-    },
-  };
+  return { oldStatus, change: slotTransition(oldStatus, s, meta) };
 }

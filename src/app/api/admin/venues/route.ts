@@ -1,22 +1,13 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
-import { users, venues } from "@/lib/schema";
+import { venues } from "@/lib/schema";
 import { eq } from "drizzle-orm";
 
 export async function GET() {
   try {
-    const session = await auth();
-
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    // Check if user is admin
-    const user = await db.select().from(users).where(eq(users.email, session.user.email.toLowerCase())).limit(1);
-    if (!user[0] || !user[0].isAdmin) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const { denied } = await requireAdmin();
+    if (denied) return denied;
 
     const allVenues = await db.select().from(venues);
 
@@ -29,17 +20,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    // Check if user is admin
-    const adminUser = await db.select().from(users).where(eq(users.email, session.user.email.toLowerCase())).limit(1);
-    if (!adminUser[0] || !adminUser[0].isAdmin) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const { denied } = await requireAdmin();
+    if (denied) return denied;
 
     const { name, slug } = await request.json();
 

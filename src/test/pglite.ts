@@ -23,11 +23,19 @@ import * as schema from "../lib/schema";
 export type TestDb = ReturnType<typeof drizzle<typeof schema>>;
 
 let current: TestDb | null = null;
+let queryCount = 0;
+
+/** Run `fn` and return how many SQL statements it issued, to catch per-row queries. */
+export async function countQueries(fn: () => Promise<unknown>): Promise<number> {
+  const before = queryCount;
+  await fn();
+  return queryCount - before;
+}
 
 /** Create a fresh in-memory Postgres and apply all migrations (0000→latest). */
 export async function initTestDb(): Promise<TestDb> {
   const client = new PGlite();
-  current = drizzle(client, { schema });
+  current = drizzle(client, { schema, logger: { logQuery: () => void queryCount++ } });
   await migrate(current, { migrationsFolder: "drizzle" });
   return current;
 }

@@ -162,3 +162,20 @@ describe("scrapeCourtside – bot challenge detection", () => {
     await expect(scrapeCourtside("victoria-park", "2026-04-03")).resolves.toEqual([]);
   });
 });
+
+describe("scrapeCourtside – status mapping", () => {
+  it.each([
+    ["available", "Court 1", "available"],
+    ["booked", "Court 1", "booked"],
+    ["coaching", "Court 1", "coaching"],
+    ["class", "Court 1", "coaching"],
+    ["", "Court 1 junior session", "coaching"],
+    ["", "Court 1", "closed"],
+  ])("maps a %j button labelled %j to %s", async (cssClass, name, status) => {
+    vi.mocked(proxyFetch).mockResolvedValue(makeMockResponse(makeHtml([{ name, cssClass }])) as never);
+
+    const slots = await scrapeCourtside("victoria-park", "2026-04-03");
+
+    expect(slots.map((s) => s.status)).toEqual([status]);
+  });
+});

@@ -1,27 +1,19 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
 import { users, registrationRequests } from "@/lib/schema";
 import { eq } from "drizzle-orm";
 import { sendEmail } from "@/lib/notifiers/email";
 import { escapeHtml } from "@/lib/utils/html-escape";
+import { appUrl } from "@/lib/utils/app-url";
 
 export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth();
-
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    // Check if user is admin
-    const adminUser = await db.select().from(users).where(eq(users.email, session.user.email.toLowerCase())).limit(1);
-    if (!adminUser[0] || !adminUser[0].isAdmin) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const { admin, denied } = await requireAdmin();
+    if (denied) return denied;
 
     const { id } = await params;
     const requestId = parseInt(id, 10);
@@ -80,7 +72,7 @@ export async function PUT(
         .set({
           status: "approved",
           reviewedAt: new Date().toISOString(),
-          reviewedBy: adminUser[0].id,
+          reviewedBy: admin.id,
         })
         .where(eq(registrationRequests.id, requestId));
 
@@ -94,7 +86,7 @@ export async function PUT(
             <p>Welcome to Time for Tennis${regRequest.name ? `, ${escapeHtml(regRequest.name)}` : ""}!</p>
             <p>Your registration request has been approved. You can now sign in and start using the service.</p>
             <p>
-              <a href="${process.env.NEXTAUTH_URL}/login" style="display: inline-block; padding: 10px 20px; background-color: #16a34a; color: white; text-decoration: none; border-radius: 5px;">
+              <a href="${appUrl("/login")}" style="display: inline-block; padding: 10px 20px; background-color: #16a34a; color: white; text-decoration: none; border-radius: 5px;">
                 Sign In Now
               </a>
             </p>
@@ -119,7 +111,7 @@ export async function PUT(
         .set({
           status: "rejected",
           reviewedAt: new Date().toISOString(),
-          reviewedBy: adminUser[0].id,
+          reviewedBy: admin.id,
         })
         .where(eq(registrationRequests.id, requestId));
 
@@ -154,17 +146,8 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth();
-
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    // Check if user is admin
-    const adminUser = await db.select().from(users).where(eq(users.email, session.user.email.toLowerCase())).limit(1);
-    if (!adminUser[0] || !adminUser[0].isAdmin) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const { denied } = await requireAdmin();
+    if (denied) return denied;
 
     const { id } = await params;
     const requestId = parseInt(id, 10);

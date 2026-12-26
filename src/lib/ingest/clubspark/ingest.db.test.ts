@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
-import { initTestDb, truncateAll, testDb, dbProxy } from "../../../test/pglite";
+import { initTestDb, truncateAll, testDb, dbProxy, countQueries } from "../../../test/pglite";
 
 // Point the module-under-test's `db` at PGlite, stub the ClubSpark fetch so no
 // real HTTP happens, and pin VENUES to a single controlled ClubSpark venue so the
@@ -14,7 +14,7 @@ vi.mock("../../constants", () => ({
 
 import { scrapeClubSpark } from "../../scrapers/clubspark";
 import { pollClubSpark } from "./ingest";
-import { venues, courts, slots } from "../../schema";
+import { venues, courts, slots, feedState } from "../../schema";
 import { and, eq } from "drizzle-orm";
 
 const scrape = vi.mocked(scrapeClubSpark);
@@ -178,5 +178,75 @@ describe("pollClubSpark (DB)", () => {
     const r = await pollClubSpark({ persist: true, windowDays: 1 });
     expect(r.slotsScraped).toBe(1); // out-of-window row filtered
     void v;
+  });
+
+  describe("repeat polls", () => {
+    const LONG_AGO = "2020-01-01T00:00:00.000Z";
+    const day = (n: number, bookedAt?: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        venue: "west-ham-park",
+        date: TODAY,
+        time: `${(i % 11) + 1}am`,
+        court: `Court ${Math.floor(i / 11) + 1}`,
+        status: (i === bookedAt ? "booked" : "available") as "booked" | "available",
+        price: i === bookedAt ? undefined : "£10",
+      }));
+    const poll = () => pollClubSpark({ persist: true, windowDays: 1 });
+
+    it("writes only the slots that changed", async () => {
+      await addVenue("west-ham-park", "West Ham Park");
+      scrape.mockResolvedValue(day(22));
+      await poll();
+      await testDb().update(slots).set({ updatedAt: LONG_AGO });
+
+      scrape.mockResolvedValue(day(22, 3));
+      const r = await poll();
+
+      expect(r.slotsUpserted).toBe(1);
+      const touched = (await testDb().select().from(slots)).filter((s) => s.updatedAt !== LONG_AGO);
+      expect(touched).toHaveLength(1);
+      expect(touched[0]).toMatchObject({ time: "4am", court: "Court 1", status: "booked", price: null });
+    });
+
+    it("writes a price-only change without alerting", async () => {
+      const v = await addVenue("west-ham-park", "West Ham Park");
+      scrape.mockResolvedValue(day(1));
+      await poll();
+      scrape.mockResolvedValue([{ ...day(1)[0], price: "£12" }]);
+
+      const r = await poll();
+
+      expect(r).toMatchObject({ slotsUpserted: 1, transitions: 0 });
+      expect((await slotRow(v, TODAY, "1am", "Court 1")).price).toBe("£12");
+    });
+
+    it("uses the same number of queries however many slots there are", async () => {
+      await addVenue("west-ham-park", "West Ham Park");
+      scrape.mockResolvedValue(day(11));
+      await poll();
+      const small = await countQueries(poll);
+      scrape.mockResolvedValue(day(99));
+      await poll();
+      expect(await countQueries(poll)).toBe(small);
+      expect(small).toBeLessThan(10);
+    });
+
+    it("records when each venue was last read, even if nothing changed", async () => {
+      await addVenue("west-ham-park", "West Ham Park");
+      scrape.mockResolvedValue(day(1));
+      await poll();
+      await testDb().update(feedState).set({ lastPolledAt: LONG_AGO });
+      await poll();
+      const [row] = await testDb().select().from(feedState).where(eq(feedState.source, "clubspark"));
+      expect(row.feed).toBe("west-ham-park");
+      expect(row.lastPolledAt).not.toBe(LONG_AGO);
+    });
+
+    it("does not claim a venue was read when the fetch failed", async () => {
+      await addVenue("west-ham-park", "West Ham Park");
+      scrape.mockRejectedValue(new Error("503"));
+      await poll();
+      expect(await testDb().select().from(feedState)).toEqual([]);
+    });
   });
 });

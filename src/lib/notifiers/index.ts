@@ -2,11 +2,10 @@ import { db } from "../db";
 import { notificationChannels, notificationLog, watches } from "../schema";
 import { SlotChange } from "../differ";
 import { sendTelegramMessage, formatSlotChangesForTelegram } from "./telegram";
-import { sendEmail, formatSlotChangesForEmail, sendScrapeFailureAlert, sendScrapeSummary } from "./email";
+import { sendEmail, formatSlotChangesForEmail } from "./email";
+import { slotKeyOf } from "../slot-key";
 import { anyToMinutes, DAY_NAMES, watchPreferredTimes } from "../time";
 import { eq, and } from "drizzle-orm";
-
-export { sendScrapeFailureAlert, sendScrapeSummary };
 
 // Check if a slot matches a user's watch preferences
 function matchesWatch(
@@ -30,7 +29,7 @@ function matchesWatch(
   // non-UTC server would shift it by a day near the boundary.
   const dayName = DAY_NAMES[new Date(change.date).getUTCDay()]; // 0 = Sunday … 6 = Saturday
 
-  // Shared with the reconcile/pending planner so matching and targeting never
+  // Shared with confirm-on-notify so matching and targeting never
   // drift; dayTimes-first with legacy weekday/weekend fallback, [] on bad JSON.
   const preferredTimes = watchPreferredTimes(watch, dayName);
 
@@ -46,17 +45,6 @@ function matchesWatch(
   }
 
   return true;
-}
-
-/** Stable dedup key for a slot change. Time is normalized to minute-of-day so the
- * SAME court-hour reported once as "7pm" and later as "19:00" maps to ONE key
- * (watch matching uses the same `anyToMinutes` normalization); falls back to the
- * lowercased label if unparseable. Backs both the per-tick value-dedup and the
- * `notification_log` dedup so neither can be fooled by the time-format migration. */
-function slotKeyOf(c: SlotChange): string {
-  const mins = anyToMinutes(c.time);
-  const timePart = mins == null ? c.time.toLowerCase().trim() : String(mins);
-  return `${c.venue}:${c.date}:${timePart}:${c.court}`;
 }
 
 // Send notifications for slot changes — one bundled notification per user per channel

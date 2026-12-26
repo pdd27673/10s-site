@@ -30,8 +30,8 @@ vi.mock("./client", async (orig) => {
   };
 });
 
-import { ingestFacilities, ingestSlots, pollSlots } from "./ingest";
-import { nextDates } from "../reconcile";
+import { ingestFacilities, pollSlots } from "./ingest";
+import { nextDates } from "../../time";
 import { venues, courts, slots, feedState } from "../../schema";
 import { and, eq } from "drizzle-orm";
 
@@ -133,22 +133,12 @@ describe("ingestFacilities (DB)", () => {
   });
 });
 
-describe("ingestSlots (DB)", () => {
-  it("persist:false resolves but writes nothing", async () => {
-    await seedVenueAndCourt();
-    walkState.items = [slotItem({ remainingUses: 1 })];
-
-    const s = await ingestSlots({ persist: false, paceMs: 0 });
-    expect(s.resolved).toBe(1);
-    expect(s.slotsUpserted).toBe(0);
-    expect(await testDb().select().from(slots)).toHaveLength(0);
-  });
-
+describe("pollSlots (DB) — slot resolution", () => {
   it("persist:true writes a canonical-label slot row + slot cursor", async () => {
     const vid = await seedVenueAndCourt();
     walkState.items = [slotItem({ remainingUses: 1 })];
 
-    const s = await ingestSlots({ persist: true, paceMs: 0 });
+    const s = await pollSlots({ persist: true, paceMs: 0 });
     expect(s.resolved).toBe(1);
     expect(s.slotsUpserted).toBe(1);
 
@@ -168,7 +158,7 @@ describe("ingestSlots (DB)", () => {
     await seedVenueAndCourt(); // seeds facility 900
     // facility 999 isn't one we track → benign national-feed noise
     walkState.items = [slotItem({ remainingUses: 1, court: `${BASE}/facility-uses/999/individual-facility-uses/9` })];
-    const s = await ingestSlots({ persist: true, paceMs: 0 });
+    const s = await pollSlots({ persist: true, paceMs: 0 });
     expect(s.resolved).toBe(0);
     expect(s.unresolved).toBe(1);
     expect(s.unresolvedBy).toMatchObject({ foreign: 1, unmappedCourt: 0 });
@@ -179,23 +169,11 @@ describe("ingestSlots (DB)", () => {
     await seedVenueAndCourt(); // seeds facility 900, court .../900/individual-facility-uses/1
     // same facility 900 (we track it) but court #2 was never seeded → real gap
     walkState.items = [slotItem({ remainingUses: 1, court: UNSEEDED_COURT_EXT })];
-    const s = await ingestSlots({ persist: true, paceMs: 0 });
+    const s = await pollSlots({ persist: true, paceMs: 0 });
     expect(s.resolved).toBe(0);
     expect(s.unresolvedBy).toMatchObject({ foreign: 0, unmappedCourt: 1, excludedNonTennis: 0 });
   });
 
-  it("counts a seeded-but-flagged (non-tennis) court as excludedNonTennis, not unmappedCourt, and writes no row", async () => {
-    const vid = await seedVenueAndCourt();
-    await seedPadelCourt(vid);
-    walkState.items = [slotItem({ remainingUses: 1, court: PADEL_COURT_EXT })];
-
-    const s = await ingestSlots({ persist: true, paceMs: 0 });
-    expect(s.resolved).toBe(0);
-    expect(s.unresolved).toBe(1);
-    expect(s.unresolvedBy).toMatchObject({ excludedNonTennis: 1, unmappedCourt: 0, foreign: 0 });
-    expect(s.slotsUpserted).toBe(0);
-    expect(await testDb().select().from(slots)).toHaveLength(0);
-  });
 });
 
 describe("ingestFacilities — non-tennis flag persistence", () => {

@@ -5,9 +5,9 @@
  * `GetVenueSessions` JSON endpoint returns a full day-by-day availability
  * snapshot on every call and is first-party authoritative (no stale
  * change-feed problem). So ClubSpark needs neither the RPDE cursor machinery
- * (Clock 1) nor the HTML staleness reconcile (Clock 2/3) — it is polled
+ * (Clock 1) nor the HTML cross-check (confirm + sweep) — it is polled
  * directly on an interval, and its venues are correctly excluded from the
- * Courtside reconcile in `reconcile.ts`.
+ * Courtside sweep in `reconcile.ts`.
  *
  * `pollClubSpark` mirrors the shape of `pollSlots` (Clock 1): for each ClubSpark
  * venue it fetches the window, resolves the venue + its courts, SITE-WINS upserts
@@ -29,10 +29,11 @@
  */
 import { db } from "../../db";
 import { venues, courts, slots } from "../../schema";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { scrapeClubSpark } from "../../scrapers/clubspark";
 import { VENUES } from "../../constants";
-import { detectSlotTransition } from "../slot-write";
+import { slotTransition } from "../slot-write";
+import { upsertFeedState } from "../feed-state";
 import { anyToMinutes, nextDates } from "../../time";
 import type { SlotChange } from "../../differ";
 
@@ -43,7 +44,7 @@ export interface ClubSparkPollSummary {
   slotsScraped: number;
   /** court rows resolved or created for the polled venues. */
   courtsUpserted: number;
-  /** rows written (0 unless persist). */
+  /** new or changed rows written (0 unless persist). */
   slotsUpserted: number;
   /** booked/closed/coaching → available flips (candidates for notifyUsers). */
   transitions: number;
@@ -61,7 +62,7 @@ function windowRange(windowDays: number, from = new Date()): { startDate: string
 
 /** Resolve the DB venue for a ClubSpark config, creating/enriching it when
  * persisting. Stamps `source_type='clubspark'` + `external_id` (the ClubSpark
- * venue id) so the reconcile keeps excluding it and the map can distinguish
+ * venue id) so the sweep keeps excluding it and the map can distinguish
  * operators. Never overwrites the curated name/slug. Returns null (skip) when the
  * venue doesn't exist yet on a non-persisting preview run. */
 async function resolveClubSparkVenue(
@@ -119,34 +120,31 @@ async function ensureClubSparkCourts(
   return out;
 }
 
-/** Site-wins upsert of one ClubSpark slot into the feed-owned row, keyed by the
- * legacy (venue,date,time,court) unique. ClubSpark carries no RPDE metadata
- * (starts_at/remaining_uses), so only status/price/courtId are written — the
- * columns are nullable and time is normalized end-to-end in Phase 6. */
-async function upsertClubSparkSlot(
-  venueId: number,
-  s: { date: string; time: string; court: string; status: string; price?: string },
-  courtId: number | null
-): Promise<void> {
-  const now = new Date().toISOString();
-  const startMinute = anyToMinutes(s.time); // canonical minute-of-day (Phase 6)
-  await db
-    .insert(slots)
-    .values({
-      venueId,
-      date: s.date,
-      time: s.time,
-      court: s.court,
-      status: s.status,
-      price: s.price ?? null,
-      courtId: courtId ?? undefined,
-      startMinute,
-      updatedAt: now,
-    })
-    .onConflictDoUpdate({
-      target: [slots.venueId, slots.date, slots.time, slots.court],
-      set: { status: s.status, price: s.price ?? null, courtId: courtId ?? undefined, startMinute, updatedAt: now },
-    });
+/** Natural key of a slot within one venue. */
+const slotKey = (s: { date: string; time: string; court: string }) => `${s.date}|${s.time}|${s.court}`;
+
+/** Rows per INSERT; keeps the statement well under Postgres's 65,535 parameters. */
+const UPSERT_BATCH = 500;
+
+/** Site-wins bulk upsert of a venue's changed slots, keyed by the legacy
+ * (venue,date,time,court) unique. ClubSpark carries no RPDE metadata
+ * (starts_at/remaining_uses), so those nullable columns are left alone. */
+async function upsertClubSparkSlots(rows: (typeof slots.$inferInsert)[]): Promise<void> {
+  for (let i = 0; i < rows.length; i += UPSERT_BATCH) {
+    await db
+      .insert(slots)
+      .values(rows.slice(i, i + UPSERT_BATCH))
+      .onConflictDoUpdate({
+        target: [slots.venueId, slots.date, slots.time, slots.court],
+        set: {
+          status: sql`excluded.status`,
+          price: sql`excluded.price`,
+          courtId: sql`coalesce(excluded.court_id, ${slots.courtId})`,
+          startMinute: sql`excluded.start_minute`,
+          updatedAt: sql`excluded.updated_at`,
+        },
+      });
+  }
 }
 
 /**
@@ -188,22 +186,50 @@ export async function pollClubSpark(
       );
       courtsUpserted += courtIdByName.size;
 
-      for (const s of scraped) {
-        const courtId = courtIdByName.get(s.court) ?? null;
+      // The poll is a full snapshot that rarely differs from the last one, so
+      // load what's stored once and write only the differences.
+      const stored = await db
+        .select()
+        .from(slots)
+        .where(and(eq(slots.venueId, resolved.id), inArray(slots.date, [...dates])));
+      const storedByKey = new Map(stored.map((row) => [slotKey(row), row]));
 
-        const { change } = await detectSlotTransition(resolved.id, s, {
-          venue: cfg.slug,
-          venueName: resolved.name,
-        });
+      const now = new Date().toISOString();
+      const changed: (typeof slots.$inferInsert)[] = [];
+      // Keyed so a slot listed twice can't appear twice in one INSERT (last wins).
+      for (const s of new Map(scraped.map((s) => [slotKey(s), s])).values()) {
+        const old = storedByKey.get(slotKey(s));
+        const change = slotTransition(old?.status ?? null, s, { venue: cfg.slug, venueName: resolved.name });
         if (change) {
           transitions++;
           changes.push(change);
         }
 
-        if (persist) {
-          await upsertClubSparkSlot(resolved.id, s, courtId);
-          slotsUpserted++;
-        }
+        const row = {
+          venueId: resolved.id,
+          date: s.date,
+          time: s.time,
+          court: s.court,
+          status: s.status,
+          price: s.price ?? null,
+          courtId: courtIdByName.get(s.court) ?? null,
+          startMinute: anyToMinutes(s.time), // canonical minute-of-day (Phase 6)
+        };
+        const same =
+          old &&
+          old.status === row.status &&
+          old.price === row.price &&
+          old.courtId === row.courtId &&
+          old.startMinute === row.startMinute;
+        if (!same) changed.push({ ...row, updatedAt: now });
+      }
+
+      if (persist) {
+        await upsertClubSparkSlots(changed);
+        slotsUpserted += changed.length;
+        // An unchanged slot keeps its old updated_at, so record the read itself:
+        // /api/availability uses this for "last updated".
+        await upsertFeedState("clubspark", cfg.slug);
       }
     } catch (e) {
       errors.push({ venueSlug: cfg.slug, error: (e as Error).message });

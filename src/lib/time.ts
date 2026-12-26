@@ -132,7 +132,7 @@ export function minutesFromIso(iso: string): number | null {
 // ---- Calendar-day helpers (venue-local, UTC wall clock) ----
 
 /** Day-of-week names indexed by `Date.getDay()` (0 = Sunday). The single source
- * for the watch matcher and the reconcile/pending planner so they never diverge. */
+ * for the watch matcher and confirm-on-notify so they never diverge. */
 export const DAY_NAMES = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const;
 
 /** The next `n` local dates ("YYYY-MM-DD"), starting at `from` (today by default).
@@ -151,7 +151,7 @@ export function nextDates(n: number, from = new Date()): string[] {
 /** A watch's preferred times for a given day name, honouring the new `dayTimes`
  * JSON and falling back to the legacy weekday/weekend fields. The single source
  * for "what times does this watch want on this day" — shared by the notifier
- * matcher (`notifiers/index.ts`) and the reconcile/pending planner so they can't
+ * matcher (`notifiers/index.ts`) and confirm-on-notify so they can't
  * drift. Pure; malformed JSON yields `[]` (i.e. no match). */
 export function watchPreferredTimes(
   watch: { dayTimes: string | null; weekdayTimes: string | null; weekendTimes: string | null },

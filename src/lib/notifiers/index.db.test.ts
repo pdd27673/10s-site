@@ -17,8 +17,6 @@ vi.mock("./telegram", () => ({
 vi.mock("./email", () => ({
   sendEmail: (...a: unknown[]) => sendEmail(...a),
   formatSlotChangesForEmail: (c: SlotChange[]) => ({ subject: `email:${c.length}`, html: "<p/>" }),
-  sendScrapeFailureAlert: vi.fn(),
-  sendScrapeSummary: vi.fn(),
 }));
 
 import { notifyUsers } from "./index";
@@ -248,5 +246,51 @@ describe("notifyUsers", () => {
 
     const logs = await testDb().select().from(notificationLog).where(eq(notificationLog.userId, userId));
     expect(logs).toHaveLength(0); // failed send is not recorded → retried next tick
+  });
+
+  it("ignores paused watches", async () => {
+    const { userId, venueId } = await seedUserVenue();
+    await testDb().insert(watches).values({ userId, venueId, dayTimes: JSON.stringify({ monday: ["5pm"] }), active: 0 });
+    await testDb().insert(notificationChannels).values({ userId, type: "telegram", destination: "chat-1" });
+
+    await notifyUsers([change()]);
+
+    expect(sendTelegramMessage).not.toHaveBeenCalled();
+    expect(await testDb().select().from(notificationLog)).toEqual([]);
+  });
+
+  it("sends only to a user's enabled channels", async () => {
+    const { userId, venueId } = await seedUserVenue();
+    await testDb().insert(watches).values({ userId, venueId, dayTimes: JSON.stringify({ monday: ["5pm"] }) });
+    await testDb().insert(notificationChannels).values([
+      { userId, type: "telegram", destination: "disabled", active: 0 },
+      { userId, type: "telegram", destination: "enabled", active: 1 },
+    ]);
+
+    await notifyUsers([change()]);
+
+    expect(sendTelegramMessage.mock.calls.map(([chat]) => chat)).toEqual(["enabled"]);
+  });
+
+  it("includes every matching slot, however many there are", async () => {
+    const { userId, venueId } = await seedUserVenue();
+    await testDb().insert(watches).values({ userId, venueId, dayTimes: JSON.stringify({ monday: ["5pm"] }) });
+    await testDb().insert(notificationChannels).values({ userId, type: "telegram", destination: "chat-1" });
+
+    await notifyUsers(Array.from({ length: 12 }, (_, i) => change({ court: `Court ${i + 1}` })));
+
+    expect(sendTelegramMessage).toHaveBeenCalledWith("chat-1", "telegram:12");
+    expect(await testDb().select().from(notificationLog)).toHaveLength(12);
+  });
+
+  it("alerts each user only about their own watch's venue", async () => {
+    const { userId } = await seedUserVenue();
+    const [other] = await testDb().insert(venues).values({ slug: "other", name: "Other" }).returning({ id: venues.id });
+    await testDb().insert(watches).values({ userId, venueId: other.id, dayTimes: JSON.stringify({ monday: ["5pm"] }) });
+    await testDb().insert(notificationChannels).values({ userId, type: "telegram", destination: "chat-1" });
+
+    await notifyUsers([change()]);
+
+    expect(sendTelegramMessage).not.toHaveBeenCalled();
   });
 });

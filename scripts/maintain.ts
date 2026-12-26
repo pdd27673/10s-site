@@ -35,7 +35,7 @@ import {
   notificationLog,
 } from "../src/lib/schema";
 import { eq, lt, sql, count, desc } from "drizzle-orm";
-import { nextDates as getNextNDays } from "../src/lib/ingest/reconcile";
+import { nextDates as getNextNDays } from "../src/lib/time";
 import { scrapeVenue } from "../src/lib/scrapers";
 import { VENUES } from "../src/lib/constants";
 import { sendEmail } from "../src/lib/notifiers/email";
@@ -977,7 +977,7 @@ ${colors.cyan}Commands:${colors.reset}
   add-user <email> [chat-id]  Add a new user (quick mode)
   edit-user                   Edit an existing user's preferences
   allow-user <email>          Add email to allowlist for dashboard login
-  set-admin <email>           Make a user an admin (can access /admin)
+  set-admin <email>           Make a user an admin (can use the dashboard Admin tab)
   normalize-emails            Convert all emails to lowercase (case-insensitive auth)
   delete-user <email-or-id>   Delete a user and all their data
   cleanup [days]              Remove data older than N days (default: 14)

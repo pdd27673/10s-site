@@ -2,12 +2,11 @@
  * One place to write the `feed_state` table. It carries two kinds of rows under
  * the `(source, feed)` unique key:
  *   • RPDE cursors  — `source='openactive'`, `next_cursor` = the head to resume from.
- *   • clock stamps  — `source='clock'|'reconcile'`, `last_polled_at` = when a
- *                     throttled clock / reconciled venue-day last ran.
+ *   • stamps        — `last_polled_at` = when a throttled clock last ran
+ *                     (`source='clock'`) or a ClubSpark venue was last read
+ *                     (`source='clubspark'`).
  *
- * `upsertFeedState` is the shared insert-or-update so the five call sites (the
- * three OpenActive cursor writers, `stampClock`, `markReconciled`) don't each
- * re-spell the `onConflictDoUpdate`. `lastPolledAt` defaults to now; `nextCursor`
+ * `upsertFeedState` is the shared insert-or-update so its callers don't each re-spell the `onConflictDoUpdate`. `lastPolledAt` defaults to now; `nextCursor`
  * is only written (and only overwritten on conflict) when provided, so a clock
  * stamp never clobbers a cursor and vice-versa.
  */

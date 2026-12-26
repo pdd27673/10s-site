@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type { ScrapeStats } from "./email";
+import type { SweepHealth } from "./email";
 
 // Mock resend before any module imports
 const mockEmailSend = vi.fn();
@@ -11,25 +11,16 @@ vi.mock("resend", () => ({
   }),
 }));
 
-function makeStats(venuesSuccess: number, venuesFailed: number): ScrapeStats {
-  const total = venuesSuccess + venuesFailed;
+function makeStats(succeeded: number, failed: number): SweepHealth {
   return {
     durationMs: 1000,
-    durationFormatted: "1.0s",
-    totalRequests: total,
-    totalBytes: 1024,
-    totalBytesFormatted: "1KB",
-    venuesTotal: total,
-    venuesSuccess,
-    venuesFailed,
-    datesScraped: 8,
-    slotsScraped: 100,
-    failedVenues: Array.from({ length: venuesFailed }, (_, i) => `venue-${i}`),
+    venueDays: succeeded + failed,
+    errors: Array.from({ length: failed }, (_, i) => ({ venueSlug: `venue-${i}`, error: "HTTP 404" })),
   };
 }
 
 // Re-import the module fresh before each test so lastFailureAlertAt resets
-let sendScrapeFailureAlert: (stats: ScrapeStats) => Promise<boolean>;
+let sendScrapeFailureAlert: (stats: SweepHealth) => Promise<boolean>;
 
 beforeEach(async () => {
   vi.resetModules();

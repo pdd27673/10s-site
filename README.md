@@ -13,8 +13,8 @@ A notification service that monitors tennis court availability across London ven
 - [Adding Users](#adding-users)
 - [Managing Watches](#managing-watches)
 - [Notification Channels](#notification-channels)
-- [Running the Scraper](#running-the-scraper)
-- [Cron Job Setup](#cron-job-setup)
+- [Running Ingestion](#running-ingestion)
+- [Scheduling](#scheduling)
 - [Deployment](#deployment)
 - [API Reference](#api-reference)
 - [Troubleshooting](#troubleshooting)
@@ -30,14 +30,11 @@ npm install
 # Copy environment file and configure
 cp .env.example .env
 
-# Generate database migrations
-npm run db:generate
-
-# Run migrations
+# Apply migrations (needs a running Postgres; see DATABASE_URL)
 npm run db:migrate
 
-# Seed the database (creates test user)
-npm run db:seed
+# Create yourself an account
+npx tsx scripts/maintain.ts add-user
 
 # Start development server
 npm run dev
@@ -52,8 +49,8 @@ The app will be available at http://localhost:3000
 Create a `.env` file based on `.env.example`:
 
 ```bash
-# Database (SQLite - file path)
-DATABASE_URL=file:./data/tennis.db
+# Database (Postgres)
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/tennis
 
 # Cron job protection (generate a random string)
 CRON_SECRET=your-random-secret-here
@@ -70,8 +67,14 @@ EMAIL_FROM=Time for Tennis <hello@timefor10s.com>
 # Auth secret (generate a random string)
 AUTH_SECRET=your-random-secret-here
 
-# App URL (for links in notifications)
+# Public URL of the app, for sign-in and links in emails and messages.
+# Required in production, on both the web service and the worker.
+# AUTH_URL=https://your-app.railway.app
+# Used for links when AUTH_URL is not set
 NEXT_PUBLIC_APP_URL=http://localhost:3000
+
+# Who gets an email when the booking site blocks a sweep (optional)
+# ADMIN_EMAIL=you@yourdomain.com
 ```
 
 ### Setting up Resend
@@ -153,7 +156,8 @@ The webhook persists on Telegram's servers, so you don't need to run it every ti
 
 ## Database Setup
 
-The app uses SQLite with Drizzle ORM. The database file is stored at `data/tennis.db`.
+The app uses Postgres with Drizzle ORM. Tests run against an in-memory Postgres
+(PGlite), so they need no database.
 
 ```bash
 # Generate migrations from schema changes
@@ -162,8 +166,8 @@ npm run db:generate
 # Apply migrations
 npm run db:migrate
 
-# Seed with test data
-npm run db:seed
+# Load venue addresses and coordinates
+npm run db:seed-venues
 
 # Open Drizzle Studio (database GUI)
 npm run db:studio
@@ -172,51 +176,26 @@ npm run db:studio
 ### Database Schema
 
 - **users** - User accounts (email)
-- **venues** - Tennis court venues (10 London locations across Tower Hamlets, Waltham Forest, and Newham)
+- **venues** - Tennis court venues (Tower Hamlets and Newham)
+- **courts** - Individual courts within a venue
 - **slots** - Court availability (time, court, status, price)
-- **watches** - User alert preferences (venue, times, weekday filters)
+- **watches** - User alert preferences (venue, times for each day)
 - **notification_channels** - Where to send alerts (telegram, email)
 - **notification_log** - Sent notification history (prevents duplicates)
+- **feed_state** - Feed cursors and when each ingest stage last ran
 
 ---
 
 ## Adding Users
 
-### Option 1: Using the seed script
-
-Edit `scripts/seed.ts` and run:
-
-```bash
-npx tsx scripts/seed.ts
-```
-
-### Option 2: Direct database insertion
-
-```typescript
-// Using Drizzle
-import { db } from "./src/lib/db";
-import { users } from "./src/lib/schema";
-
-await db.insert(users).values({
-  email: "user@example.com"
-});
-```
-
-### Option 3: SQL via sqlite3
+Accounts are normally created by approving a registration request in
+**Dashboard → Admin → Requests**, or with **Dashboard → Admin → Users → Add User**.
+From a shell (uses `DATABASE_URL`):
 
 ```bash
-sqlite3 data/tennis.db
-
-INSERT INTO users (email) VALUES ('user@example.com');
-```
-
-### Option 4: Via API (if authenticated)
-
-```bash
-# POST to create user (requires auth implementation)
-curl -X POST http://localhost:3000/api/users \
-  -H "Content-Type: application/json" \
-  -d '{"email": "user@example.com"}'
+npx tsx scripts/maintain.ts add-user             # create a user
+npx tsx scripts/maintain.ts allow-user <email>   # let them sign in
+npx tsx scripts/maintain.ts set-admin <email>    # give them the Admin tab
 ```
 
 ---
@@ -225,44 +204,16 @@ curl -X POST http://localhost:3000/api/users \
 
 A "watch" defines what slots a user wants to be notified about.
 
-### Creating a Watch
-
-```typescript
-import { db } from "./src/lib/db";
-import { watches } from "./src/lib/schema";
-
-await db.insert(watches).values({
-  userId: 1,                                    // User ID
-  venueId: null,                                // null = all venues, or specific venue ID
-  preferredTimes: JSON.stringify(["5pm", "6pm", "7pm", "8pm"]),  // Preferred times (am/pm format)
-  weekdaysOnly: 1,                              // 1 = only weekdays
-  weekendsOnly: 0,                              // 1 = only weekends
-  active: 1                                     // 1 = active, 0 = paused
-});
-```
-
-### Watch Options
+Users manage their own watches in the dashboard. In the database:
 
 | Field | Description |
 |-------|-------------|
-| `userId` | The user to notify |
-| `venueId` | `null` for all venues, or specific venue ID (1-7) |
-| `preferredTimes` | JSON array of times like `["5pm", "6pm"]` or `null` for any time |
-| `weekdaysOnly` | `1` to only notify on Mon-Fri |
-| `weekendsOnly` | `1` to only notify on Sat-Sun |
+| `user_id` | The user to notify |
+| `venue_id` | `null` for all venues, or a specific venue ID |
+| `day_times` | JSON of times per day, e.g. `{"monday":["19:00","20:00"],"saturday":["10:00"]}`. A missing or empty day never alerts |
 | `active` | `1` to enable, `0` to pause |
 
-### Venue IDs
-
-| ID | Venue |
-|----|-------|
-| 1 | Bethnal Green Gardens |
-| 2 | King Edward Memorial Park |
-| 3 | Poplar Rec Ground |
-| 4 | Ropemakers Field |
-| 5 | St Johns Park |
-| 6 | Victoria Park |
-| 7 | Wapping Gardens |
+`weekday_times` and `weekend_times` are a deprecated format that is still read.
 
 ---
 
@@ -295,14 +246,14 @@ await db.insert(notificationChannels).values({
 ```bash
 # Test email
 npx tsx -e "
-import { sendEmailNotification } from './src/lib/notifiers/email';
-await sendEmailNotification('your@email.com', 'Test', '<p>Test notification</p>');
+import { sendEmail } from './src/lib/notifiers/email';
+await sendEmail('your@email.com', 'Test', '<p>Test notification</p>');
 "
 
 # Test telegram
 npx tsx -e "
-import { sendTelegramNotification } from './src/lib/notifiers/telegram';
-await sendTelegramNotification('YOUR_CHAT_ID', 'Test notification');
+import { sendTelegramMessage } from './src/lib/notifiers/telegram';
+await sendTelegramMessage('YOUR_CHAT_ID', 'Test notification');
 "
 ```
 
@@ -310,96 +261,49 @@ await sendTelegramNotification('YOUR_CHAT_ID', 'Test notification');
 
 ## Running Ingestion
 
-### Manual Trigger (Development)
-
 ```bash
-# Trigger a full ingest cycle via API (GET works in dev mode)
-curl http://localhost:3000/api/cron/scrape
+# The worker: polls continuously (this is what runs in production)
+npm run worker
 
-# Read-only previews of the individual clocks (write nothing):
-npx tsx scripts/poll-slots-preview.ts      # Clock 1 feed head-poll
-npx tsx scripts/reconcile-run-preview.ts   # Clock 2 watch-targeted reconcile
-npx tsx scripts/sweep-preview.ts           # Clock 3 daily full sweep
+# Or run one cycle through the API
+curl -X POST http://localhost:3000/api/cron/scrape
+
+# Read-only previews (write nothing):
+npx tsx scripts/poll-slots-preview.ts        # OpenActive feed poll
+npx tsx scripts/clubspark-poll-preview.ts    # ClubSpark poll
+npx tsx scripts/sweep-preview.ts             # full sweep
 ```
 
 ### What Ingestion Does
 
-The Courtside path is **feed-primary** (official OpenActive RPDE change-feed), with
-a scoped HTML scrape kept only as a correctness backstop. One cron tick runs three
-clocks (see `docs/REARCHITECTURE-PLAN.md`):
+Each tick runs these stages, each on its own interval:
 
-1. **Clock 1 — feed head-poll:** apply RPDE deltas to the `slots` table (no HTML)
-2. **Clock 2 — watch-targeted reconcile:** scrape a bounded round-robin of the
-   watched venue-days the feed shows as taken (site wins on any disagreement)
-3. **Clock 3 — daily full sweep:** scrape every active Courtside venue-day as the
-   dashboard floor + feed-drop safety net
+1. **Feed poll (every tick):** apply OpenActive changes to `slots`.
+2. **Confirm:** before alerting on a watched slot, check it on the live booking site
+   and drop the alert if it's already taken. If the site can't be reached, the alert
+   is sent anyway.
+3. **ClubSpark poll (5 min):** read the Newham venues' availability.
+4. **Alerts:** notify users whose watches match what stages 1-3 found.
+5. **Full sweep (2 hours):** read every Courtside booking page to catch courts the
+   feed misses, and alert on those. If at least 40% of pages fail, `ADMIN_EMAIL` gets
+   an email.
+6. **Cleanup (6 hours):** delete slots and notification history older than 7 days.
 
-All three detect newly available slots (was booked/closed -> now available) and
-notify users whose watches match.
+Intervals are configurable; see `.env.example`.
 
 ---
 
-## Cron Job Setup
+## Scheduling
 
-### Local Development (node-cron)
+Run the worker as its own service, one instance only: `railway.worker.json` configures
+it on Railway. No cron job is needed.
 
-Add to your start script or run separately:
-
-```typescript
-import cron from 'node-cron';
-
-// Every 10 minutes between 7am-10pm
-cron.schedule('*/10 7-22 * * *', async () => {
-  await fetch('http://localhost:3000/api/cron/scrape', {
-    method: 'POST',
-    headers: { 'Authorization': `Bearer ${process.env.CRON_SECRET}` }
-  });
-});
-```
-
-### Railway Deployment
-
-Add to `railway.json`:
-
-```json
-{
-  "build": { "builder": "NIXPACKS" },
-  "deploy": {
-    "startCommand": "npm start"
-  },
-  "cron": {
-    "scrape": {
-      "schedule": "*/10 7-22 * * *",
-      "command": "curl -X POST -H 'Authorization: Bearer $CRON_SECRET' $RAILWAY_STATIC_URL/api/cron/scrape"
-    }
-  }
-}
-```
-
-### Vercel Cron
-
-Create `vercel.json`:
-
-```json
-{
-  "crons": [
-    {
-      "path": "/api/cron/scrape",
-      "schedule": "*/10 7-22 * * *"
-    }
-  ]
-}
-```
-
-### External Cron Services
-
-Use services like [cron-job.org](https://cron-job.org) or [EasyCron](https://www.easycron.com):
+If you can't run a worker, have a scheduler POST to `/api/cron/scrape` instead:
 
 ```
 URL: https://your-app.railway.app/api/cron/scrape
 Method: POST
 Header: Authorization: Bearer YOUR_CRON_SECRET
-Schedule: */10 7-22 * * *
 ```
 
 ---
@@ -417,22 +321,22 @@ Schedule: */10 7-22 * * *
    railway init
    ```
 
-3. Add a persistent volume for SQLite:
-   ```bash
-   railway volume add --mount /app/data
-   ```
+3. Add a Postgres database to the project.
 
 4. Set environment variables in Railway dashboard:
-   - `DATABASE_URL=file:./data/tennis.db`
+   - `DATABASE_URL=${{Postgres.DATABASE_URL}}`
    - `CRON_SECRET=your-secret`
    - `TELEGRAM_BOT_TOKEN=your-token`
    - `RESEND_API_KEY=your-resend-api-key`
    - `EMAIL_FROM=Time for Tennis <hello@timefor10s.com>` (must be verified domain)
    - `AUTH_SECRET=your-auth-secret`
    - `AUTH_URL=https://your-app.railway.app`
-   - `NEXT_PUBLIC_APP_URL=https://your-app.railway.app`
 
-5. Deploy:
+   Add a second service for the worker, using `railway.worker.json`. It needs
+   `DATABASE_URL`, `TELEGRAM_BOT_TOKEN`, `RESEND_API_KEY`, `EMAIL_FROM`, `AUTH_URL`
+   and `ADMIN_EMAIL`.
+
+5. Deploy (the web service applies database migrations on start):
    ```bash
    railway up
    ```
@@ -442,47 +346,6 @@ Schedule: */10 7-22 * * *
    npx tsx scripts/setup-telegram-webhook.ts
    ```
    See [Telegram Webhook Setup](#telegram-webhook-setup) for details.
-
-### Vercel
-
-1. Install Vercel CLI:
-   ```bash
-   npm i -g vercel
-   ```
-
-2. Deploy:
-   ```bash
-   vercel
-   ```
-
-3. Set environment variables in Vercel dashboard
-
-**Note**: Vercel's serverless environment has limitations with SQLite. Consider using Turso or another managed SQLite solution for production.
-
-### Fly.io
-
-1. Install flyctl and authenticate
-
-2. Create `fly.toml`:
-   ```toml
-   app = "tennis-notifier"
-
-   [build]
-     builder = "heroku/buildpacks:20"
-
-   [env]
-     NODE_ENV = "production"
-
-   [mounts]
-     source = "data"
-     destination = "/app/data"
-   ```
-
-3. Create volume and deploy:
-   ```bash
-   fly volumes create data --size 1
-   fly deploy
-   ```
 
 ---
 
@@ -516,10 +379,8 @@ Create a watch.
 curl -X POST http://localhost:3000/api/watches \
   -H "Content-Type: application/json" \
   -d '{
-    "userId": 1,
-    "venueId": null,
-    "preferredTimes": ["6pm", "7pm"],
-    "weekdaysOnly": true
+    "venueSlug": "victoria-park",
+    "dayTimes": { "monday": ["18:00", "19:00"] }
   }'
 ```
 
@@ -533,7 +394,7 @@ Add a notification channel.
 
 ### POST /api/cron/scrape
 
-Trigger a scrape job. Protected by `CRON_SECRET` in production.
+Run one ingest cycle. Protected by `CRON_SECRET` in production.
 
 ```bash
 curl -X POST http://localhost:3000/api/cron/scrape \
@@ -548,21 +409,13 @@ curl -X POST http://localhost:3000/api/cron/scrape \
 
 1. Check if the website structure changed
 2. Test manually: `curl https://tennistowerhamlets.com/book/courts/victoria-park/2025-01-21`
-3. Run test script: `npx tsx scripts/test-scraper.ts`
+3. Run a read-only sweep: `npx tsx scripts/sweep-preview.ts`
 
 ### Notifications not sending
 
 1. Check env vars are set correctly
 2. Test notification channels individually (see Testing Notifications section)
 3. Check notification log for duplicates (same slot won't notify twice)
-
-### Database locked errors
-
-SQLite uses WAL mode for better concurrency, but heavy writes can still cause locks:
-
-1. Ensure only one scraper process runs at a time
-2. Check for long-running transactions
-3. Consider using Turso for production
 
 ### Email not sending
 
@@ -592,31 +445,33 @@ src/
 ├── app/
 │   ├── page.tsx              # Landing page
 │   ├── dashboard/
-│   │   └── page.tsx          # Availability dashboard
+│   │   └── page.tsx          # Availability dashboard + admin tabs
 │   └── api/
 │       ├── availability/     # GET availability
 │       ├── venues/           # GET venues
 │       ├── watches/          # CRUD watches
 │       ├── channels/         # CRUD channels
 │       └── cron/scrape/      # Scrape trigger
-├── lib/
-│   ├── db.ts                 # Drizzle client
-│   ├── schema.ts             # Database schema
-│   ├── constants.ts          # Venue list
-│   ├── ingest/               # Feed-primary ingestion (OpenActive + 3 clocks)
-│   │   ├── openactive/       # RPDE client, parsers, facility/slot ingest, poll
-│   │   └── reconcile.ts      # Clock 2 reconcile + Clock 3 full sweep
-│   ├── scrapers/             # Courtside/ClubSpark HTML fetchers (reconcile backstop)
-│   ├── differ.ts             # SlotChange type + ensureVenuesExist
-│   └── notifiers/
-│       ├── index.ts          # Notification orchestrator
-│       ├── email.ts          # Email via Resend HTTP API
-│       └── telegram.ts       # Telegram Bot API
-├── scripts/
-│   ├── setup-telegram-webhook.ts  # Telegram webhook setup
-│   └── *-preview.ts               # Read-only ingest clock previews
-└── data/
-    └── tennis.db             # Legacy SQLite (prod runs on Railway Postgres)
+└── lib/
+    ├── db.ts                 # Drizzle client
+    ├── schema.ts             # Database schema
+    ├── constants.ts          # Venue list
+    ├── ingest/               # Feed-primary ingestion
+    │   ├── openactive/       # RPDE client, parsers, facility/slot ingest, poll
+    │   ├── clubspark/        # ClubSpark snapshot poll
+    │   ├── reconcile.ts      # Confirm-on-notify + full sweep
+    │   ├── run.ts            # One ingest tick
+    │   └── worker.ts         # Runs ticks on a timer
+    ├── scrapers/             # Courtside/ClubSpark HTML fetchers (confirm + sweep, ClubSpark poll)
+    ├── differ.ts             # SlotChange type + ensureVenuesExist
+    └── notifiers/
+        ├── index.ts          # Notification orchestrator
+        ├── email.ts          # Email via Resend HTTP API
+        └── telegram.ts       # Telegram Bot API
+scripts/
+├── maintain.ts               # User and data maintenance CLI
+├── setup-telegram-webhook.ts # Telegram webhook setup
+└── *-preview.ts              # Read-only ingest previews
 ```
 
 ### Shared contract (`packages/contract`)

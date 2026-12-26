@@ -80,7 +80,6 @@ export const courts = pgTable(
   },
   (table) => ({
     uniqueCourt: unique().on(table.venueId, table.externalId),
-    venueIdx: index("idx_courts_venue").on(table.venueId),
   })
 );
 
@@ -108,10 +107,8 @@ export const slots = pgTable(
     bookingUrl: text("booking_url"),
   },
   (table) => ({
-    // Composite unique constraint to prevent duplicate slot entries
+    // Prevents duplicate slot entries; its index also serves venue/date lookups
     uniqueSlot: unique().on(table.venueId, table.date, table.time, table.court),
-    // Index for frequent lookups during scraping
-    venueDateTimeIdx: index("idx_slots_venue_date_time").on(table.venueId, table.date, table.time),
   })
 );
 
@@ -168,10 +165,8 @@ export const notificationLog = pgTable(
     sentAt: text("sent_at").default(nowText),
   },
   (table) => ({
-    // Prevent duplicate notifications
+    // Prevent duplicate notifications; its index also serves the dedup checks
     uniqueNotification: unique().on(table.channelId, table.slotKey),
-    // Index for deduplication checks
-    channelSlotIdx: index("idx_log_channel_slot").on(table.channelId, table.slotKey),
     // Index for cleanup by date
     sentAtIdx: index("idx_log_sent_at").on(table.sentAt),
   })
@@ -196,9 +191,9 @@ export const registrationRequests = pgTable(
 );
 
 // RPDE / interval feed cursors — one row per (source, feed). Persists the RPDE
-// `next` cursor so polling resumes where it left off. Also namespaces the Clock
-// 2b reconcile round-robin (source='reconcile') and per-clock cron throttles
-// (source='clock'). Replaced the retired `scrape_targets` scheduler.
+// `next` cursor so polling resumes where it left off. Also holds per-clock cron
+// throttles (source='clock') and each ClubSpark venue's last read
+// (source='clubspark'). Replaced the retired `scrape_targets` scheduler.
 export const feedState = pgTable(
   "feed_state",
   {
