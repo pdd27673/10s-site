@@ -1001,6 +1001,27 @@ function DashboardContent() {
         </div>
       )}
 
+      {/* Message Banner */}
+      {message && (
+        <div
+          className={`mb-8 px-4 py-3 rounded-xl border text-sm ${
+            message.type === "success"
+              ? "bg-[var(--green)]/10 border-[var(--green)]/20 text-[var(--green)]"
+              : "bg-red-500/10 border-red-500/20 text-red-400"
+          }`}
+        >
+          <p
+            className={`text-sm ${
+              message.type === "success"
+                ? "text-[var(--green)]"
+                : "text-red-400"
+            }`}
+          >
+            {message.text}
+          </p>
+        </div>
+      )}
+
       {/* Availability Tab */}
       {(activeTab === "availability" || isGuest) && (
         <>
@@ -1525,27 +1546,6 @@ function DashboardContent() {
       {/* Settings Tab (authenticated only) */}
       {activeTab === "settings" && isAuthenticated && (
         <div className="space-y-8">
-          {/* Message Banner */}
-          {message && (
-            <div
-              className={`px-4 py-3 rounded-xl border text-sm ${
-                message.type === "success"
-                  ? "bg-[var(--green)]/10 border-[var(--green)]/20 text-[var(--green)]"
-                  : "bg-red-500/10 border-red-500/20 text-red-400"
-              }`}
-            >
-              <p
-                className={`text-sm ${
-                  message.type === "success"
-                    ? "text-[var(--green)]"
-                    : "text-red-400"
-                }`}
-              >
-                {message.text}
-              </p>
-            </div>
-          )}
-
           {/* Watches Section */}
           <section>
             <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center mb-4">
