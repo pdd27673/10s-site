@@ -697,9 +697,8 @@ async function deleteUser() {
 
   // Find user by email or ID
   let user;
-  const numId = parseInt(emailOrId, 10);
-  if (!isNaN(numId)) {
-    const result = await db.select().from(users).where(eq(users.id, numId));
+  if (/^\d+$/.test(emailOrId)) {
+    const result = await db.select().from(users).where(eq(users.id, parseInt(emailOrId, 10)));
     user = result[0];
   } else {
     const result = await db.select().from(users).where(eq(users.email, emailOrId));
